@@ -40,7 +40,7 @@ Classification and assessment rules are available in Moodle.
 ### Week 8
 
 - Lecture: [Design Pattern 1](https://docs.google.com/presentation/d/1j35kPTphEDw0zgIjwmap5T4f0GAyvIgw-QTSmjqLN2M/edit?usp=sharing)
-- Lab: -
+- Lab: - [Linked lists](resources/labs/06_linked_lists.ipynb)
 
 ### Week 9
 
