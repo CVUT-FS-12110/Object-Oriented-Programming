@@ -45,4 +45,4 @@ Classification and assessment rules are available in Moodle.
 ### Week 9
 
 - Lecture: [Design Pattern 2](https://docs.google.com/presentation/d/1tdeaS_fMJf0uNqxZAp1GSDvEgQIP4b3ygXPNSfU-U1Y/edit?usp=sharing)
-- Lab: -
+- Lab: - [Binary tree](resources/labs/07_trees.ipynb)
