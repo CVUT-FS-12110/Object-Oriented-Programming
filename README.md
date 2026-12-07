@@ -49,5 +49,5 @@ Classification and assessment rules are available in Moodle.
 
 ### Week 10
 
-- Lecture: [Architektura webových aplikací](resources/lectures/architektura.html)
+- Lecture: [Architektura webových aplikací](https://vyuka.kuchar-ai.cz/prezentace/architektura/)
 - Lab: -
