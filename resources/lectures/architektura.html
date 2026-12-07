@@ -1,0 +1,1588 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Od nápadu k běžící aplikaci</title>
+<meta name="description" content="Architektura, stack a DevOps od nuly: cesta požadavku od prohlížeče po databázi a cesta změny od commitu po produkci. Včetně správy secretů a role agenta.">
+<style>
+/* --- ../../spolecne/styl.css --- */
+/* ============================================================
+   VZHLED — společný pro všechna témata
+   ============================================================
+   Dva režimy nad JEDNÍM obsahem:
+     body.slajdy  … projektor: jedna obrazovka, krokuje se, nescrolluje
+     body.cteni   … web: všechno pod sebou, jeden sloupec, scrolluje
+
+   Ve slajdech se skrývá .jen-cteni  (mluvený komentář, který
+   v učebně říkáte nahlas), ve čtení se skrývá .jen-slajdy.
+   ============================================================ */
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+body {
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  color: #14181f; background: #fdfdfb;
+  -webkit-text-size-adjust: 100%;
+}
+
+.jen-cteni, .jen-slajdy { display: none; }
+
+/* ============================================================
+   REŽIM SLAJDY
+   ============================================================ */
+body.slajdy { height: 100vh; overflow: hidden; user-select: none;
+              font-size: clamp(18px, 2.2vh, 28px); }
+body.slajdy #jeviste { height: 100%; display: flex; flex-direction: column; }
+
+body.slajdy .slajd { display: none; flex: 1; padding: 3vh 4vw 1vh;
+                     flex-direction: column; min-height: 0; }
+body.slajdy .slajd.on { display: flex; }
+body.slajdy .slajd h1 { font-size: 1.7em; margin-bottom: .6em; letter-spacing: -.01em; }
+body.slajdy .obsah { flex: 1; display: grid; grid-template-columns: 11fr 9fr;
+                     gap: 3vw; align-items: center; min-height: 0; }
+body.slajdy .obsah.jeden { grid-template-columns: 1fr; }
+body.slajdy svg { max-height: 78vh; }
+body.slajdy .jen-slajdy { display: block; }
+
+/* postupné odkrývání — jen ve slajdech */
+body.slajdy [data-k] { opacity: 0; transform: translateY(10px);
+                       transition: opacity .35s, transform .35s; }
+body.slajdy [data-k].viditelne { opacity: 1; transform: none; }
+body.slajdy svg [data-k] { transform: translateY(6px); }
+body.slajdy svg [data-k].viditelne { transform: none; }
+
+.slajd h1 small { color: #8b93a7; font-weight: 400; font-size: .55em; margin-left: .6em; }
+.sloupec { display: flex; flex-direction: column; gap: .9em;
+           justify-content: center; min-height: 0; }
+svg { width: 100%; height: auto; }
+
+/* ============================================================
+   REŽIM ČTENÍ
+   ============================================================ */
+body.cteni { font-size: clamp(16.5px, 0.55vw + 15px, 20px); line-height: 1.6;
+             padding-bottom: 6em; }
+body.cteni #jeviste { max-width: 50em; margin: 0 auto; padding: 0 1.2em; }
+
+body.cteni .slajd { display: block; padding: 2.2em 0 1.6em;
+                    border-top: 1px solid #e6e9ee; }
+body.cteni .slajd:first-child { border-top: none; }
+body.cteni .slajd h1 { font-size: 1.5em; margin-bottom: .7em; letter-spacing: -.01em;
+                       scroll-margin-top: 4.5em; }
+body.cteni .obsah { display: flex; flex-direction: column; gap: 1.4em; }
+body.cteni .sloupec { gap: 1.1em; justify-content: flex-start; }
+body.cteni svg { max-height: 60vh; }
+body.cteni .radek { font-size: 1.12em; line-height: 1.75; }
+body.cteni .jen-cteni { display: block; }
+body.cteni .jen-cteni + .jen-cteni { margin-top: .7em; }
+
+/* mluvený komentář — vizuálně odlišený od vzorců */
+body.cteni .jen-cteni { color: #2c333f; line-height: 1.62; }
+body.cteni .jen-cteni b { color: #14181f; }
+
+/* ============================================================
+   SPOLEČNÉ DROBNOSTI
+   ============================================================ */
+.pozn { color: #5c6472; font-size: .85em; line-height: 1.45; }
+.pozn b { color: #14181f; }
+.mezera { height: .4em; }
+.vysledek { font-size: 1.15em; }
+
+.tahak { align-self: center; display: inline-flex; gap: 1.3em; align-items: baseline;
+         border: 2px solid #d6dae2; border-radius: 12px; padding: .45em 1.1em;
+         background: #fff; font-size: .9em; flex-wrap: wrap; }
+.tahak .nadpis { font-size: .7em; color: #8b93a7; text-transform: uppercase;
+                 letter-spacing: .08em; }
+body.cteni .tahak { align-self: flex-start; margin-bottom: 1em; }
+
+.clanek { display: inline-flex; flex-direction: column; align-items: center; gap: .3em; }
+.clanek .pop { font-size: .55em; color: #5c6472; font-style: normal;
+               font-family: "Segoe UI", sans-serif; text-align: center;
+               max-width: 13em; line-height: 1.35; }
+.minigraf { display: inline-flex; gap: 1.2em; align-items: flex-end; flex-wrap: wrap; }
+
+.tlac { font: inherit; font-size: .95em; padding: .35em .9em; border: 2.5px solid #14181f;
+        border-radius: 10px; background: #fff; cursor: pointer; color: inherit; }
+.tlac:active { transform: translateY(1px); }
+input[type=range] { width: 100%; max-width: 22em; accent-color: #d81f1f; }
+
+/* ---------- tabulky ---------- */
+.tab-obal { overflow-x: auto; }
+table.tab { border-collapse: collapse; width: 100%; font-size: .85em; line-height: 1.35; }
+table.tab th, table.tab td { text-align: left; padding: .4em .6em; vertical-align: top;
+                             border-bottom: 1px solid #e0e4ea; }
+table.tab th { font-size: .78em; text-transform: uppercase; letter-spacing: .06em;
+               color: #8b93a7; font-weight: 600; }
+table.tab tr:last-child td { border-bottom: none; }
+table.tab td b { color: #14181f; }
+
+/* ============================================================
+   OVLÁDÁNÍ (vkládá krokovani.js)
+   ============================================================ */
+#listy { display: flex; align-items: center; justify-content: center;
+         gap: .5em; padding: 1.2vh 0 1.6vh; }
+#listy .tecka { width: .55em; height: .55em; border-radius: 50%;
+                background: #d6dae2; cursor: pointer; }
+#listy .tecka.tady { background: #14181f; transform: scale(1.25); }
+
+#napoveda { position: fixed; right: 1.2em; bottom: .9em; color: #b6bcc7; font-size: .65em; }
+
+#podpis { position: fixed; left: 1.1em; bottom: .8em; display: flex; align-items: center;
+          gap: .55em; color: #8b93a7; font-size: .62em; }
+#podpis img { height: 2.8em; display: block; }
+
+/* lišta nahoře — zpět na rozcestník + přepínač režimu */
+#lista { position: fixed; top: 0; left: 0; right: 0; z-index: 20;
+         display: flex; align-items: center; gap: .6em;
+         padding: .5em .9em; font-size: .8rem;
+         background: rgba(253,253,251,.92); backdrop-filter: blur(6px); }
+#lista a, #lista button { font: inherit; color: #5c6472; text-decoration: none;
+         background: none; border: 1px solid #d6dae2; border-radius: 8px;
+         padding: .25em .7em; cursor: pointer; }
+#lista a:hover, #lista button:hover { border-color: #8b93a7; color: #14181f; }
+#lista .mezi { flex: 1; }
+body.slajdy #lista { opacity: 0; transition: opacity .25s; }
+body.slajdy #lista:hover, body.slajdy #lista:focus-within { opacity: 1; }
+body.cteni #lista { border-bottom: 1px solid #e6e9ee; }
+body.cteni #jeviste { padding-top: 4.2em; }
+
+body.cteni #listy, body.cteni #napoveda { display: none; }
+body.cteni #podpis { position: static; justify-content: center;
+                     padding: 2.5em 0 1em; font-size: .72rem; }
+
+/* ============================================================
+   MOBIL — slajdy na telefonu nefungují, krokovani.js proto
+   pod 820 px nabízí čtení; tohle je záchranná síť, kdyby si
+   uživatel slajdy vynutil.
+   ============================================================ */
+@media (max-width: 820px) {
+  body.slajdy .obsah { grid-template-columns: 1fr; gap: 1.2em;
+                       align-content: start; overflow-y: auto; }
+  body.slajdy { font-size: clamp(15px, 4vw, 20px); }
+  body.slajdy .slajd { padding: 3.5em 1em 1em; }
+  body.slajdy svg { max-height: 42vh; }
+}
+
+/* ============================================================
+   TISK — handout pro studenty
+   ============================================================ */
+@media print {
+  body, body.slajdy, body.cteni { height: auto; overflow: visible;
+                                  font-size: 11pt; background: #fff; }
+  body.slajdy .slajd, body.cteni .slajd { display: block; break-inside: avoid;
+                                          page-break-inside: avoid; padding: .8em 0; }
+  body.slajdy [data-k] { opacity: 1 !important; transform: none !important; }
+  body.slajdy .obsah { display: block; }
+  .jen-cteni { display: block !important; }
+  #lista, #listy, #napoveda, .tlac, input[type=range] { display: none !important; }
+  #podpis { position: static; }
+}
+
+</style>
+<style>
+/* --- ../../spolecne/vzorce.css --- */
+/* ============================================================
+   STAVEBNICE VZORCŮ — matematika bez knihovny, čistě v CSS
+   ============================================================
+   Proč ne KaTeX: vyrenderovaný vzorec je neprůhledný blok.
+   Tady jde obarvit, orámovat, přeškrtnout nebo odkrýt JEDEN
+   konkrétní člen — a na tom celé odvozování stojí.
+
+   ZÁKLAD
+     <span class="m">                text vzorce (kurzíva jako proměnná)
+     <span class="m"><b>=</b></span>  <b> = znak/číslo/závorka → stojatě
+     <sub> <sup>                     indexy
+
+   STAVBA
+     .zl   zlomek        <span class="m zl"><span class="h">čitatel</span><span class="d">jmenovatel</span></span>
+     .suma velký operátor <span class="m suma"><span class="lim">N</span><span class="znak">Σ</span><span class="lim">i=1</span></span>
+     .odm  odmocnina     <span class="m odm"><span class="pod">x+1</span></span>
+     .zav  velká závorka <span class="zav" style="--v:2.2">(</span>
+     .mat  matice        <span class="m mat"><span>a</span><span>b</span><span>c</span><span>d</span></span>  + style="--sl:2"
+     .svor podtržítko s popiskem  <span class="svor"><span class="telo">a−y</span><span class="zn"></span><span class="pop">chyba e</span></span>
+
+   ZVÝRAZNĚNÍ
+     .cerv .modr .zel .sed          barvy
+     .ram-cerv .ram-modr .ram-zel   rámeček kolem výsledku
+     .krouzek                       kolečko kolem výsledku
+     .skrt + data-skrt="4"          přeškrtne se v kroku 4 (krácení)
+     .zvyr                          žlutý podklad
+   ============================================================ */
+
+.m {
+  font-family: "Cambria Math", Cambria, Georgia, serif;
+  font-style: italic;
+  white-space: nowrap;
+}
+.m b { font-style: normal; font-weight: 400; }   /* čísla, závorky, operátory */
+
+.radek {
+  font-size: 1.25em; line-height: 1.9;
+  display: flex; align-items: center; flex-wrap: wrap; gap: .1em .25em;
+}
+sub, sup { font-size: .6em; }
+
+/* ---------- zlomek ---------- */
+.zl { display: inline-flex; flex-direction: column; text-align: center;
+      vertical-align: middle; margin: 0 .12em; }
+.zl .h { padding: 0 .25em .08em; border-bottom: 2.5px solid currentColor; }
+.zl .d { padding: .08em .25em 0; }
+
+/* ---------- velký operátor (Σ, ∏, ∫) s mezemi ---------- */
+.suma { display: inline-flex; flex-direction: column; align-items: center;
+        line-height: .9; margin: 0 .15em; font-style: normal; }
+.suma .lim  { font-size: .42em; }
+.suma .znak { font-size: 1.35em; }
+.suma.int .znak { font-size: 1.7em; line-height: .75; }   /* ∫ je vyšší a hubenější */
+
+/* ---------- odmocnina ---------- */
+.odm { display: inline-flex; align-items: stretch; margin: 0 .1em; }
+.odm::before { content: "√"; font-style: normal; font-size: 1.15em; line-height: 1; }
+.odm .pod { border-top: 2.5px solid currentColor; padding: .12em .25em 0 .1em; margin-top: .06em; }
+
+/* ---------- velké závorky ----------
+   výšku řídí --v (násobek řádku): style="--v:2.2"                    */
+.zav { display: inline-block; font-style: normal;
+       transform: scaleY(var(--v, 1.6)); transform-origin: center;
+       margin: 0 .12em; }
+
+/* ---------- matice / vektor ----------
+   počet sloupců řídí --sl: style="--sl:3"                            */
+.mat { display: inline-grid; grid-template-columns: repeat(var(--sl, 2), auto);
+       gap: .18em .7em; text-align: center; vertical-align: middle;
+       padding: .25em .45em; margin: 0 .18em;
+       border-left: 2.5px solid currentColor; border-right: 2.5px solid currentColor; }
+.mat::before, .mat::after { content: none; }
+.mat.kulata { border-radius: 45% / 12%; }        /* oblé závorky místo hranatých */
+
+/* ---------- vektor ---------- */
+.vek { font-weight: 700; font-style: normal; }   /* konvence: vektor tučně stojatě */
+.vek-sipka { position: relative; }
+.vek-sipka::after { content: "→"; position: absolute; left: 0; right: 0; top: -.62em;
+                    font-size: .6em; text-align: center; font-style: normal; }
+
+/* ---------- podtržítko s popiskem (underbrace) ---------- */
+.svor { display: inline-flex; flex-direction: column; align-items: center;
+        vertical-align: bottom; margin: 0 .12em; }
+.svor .telo { padding: 0 .1em; }
+.svor .zn   { align-self: stretch; height: .3em; margin-top: .12em;
+              border: 2.5px solid currentColor; border-top: none;
+              border-radius: 0 0 7px 7px; }
+.svor .pop  { font-size: .5em; font-style: normal; font-family: inherit;
+              color: #5c6472; margin-top: .35em; line-height: 1.2; text-align: center; }
+
+/* ---------- krácení: přeškrtnutí ---------- */
+.skrt { position: relative; }
+.skrt::after {
+  content: ""; position: absolute; left: -8%; right: -8%; top: 52%; height: 3px;
+  background: #d81f1f; transform: rotate(-14deg); border-radius: 2px;
+  opacity: 0; transition: opacity .35s;
+}
+.skrt.skrtnuto::after { opacity: 1; }
+
+/* ---------- barvy a zvýraznění ---------- */
+.cerv { color: #d81f1f; }
+.modr { color: #1a7fd4; }
+.zel  { color: #128a5a; }
+.sed  { color: #8b93a7; }
+.zvyr { background: linear-gradient(transparent 55%, #ffe9a8 55%); padding: 0 .1em; }
+
+.ram-cerv, .ram-modr, .ram-zel {
+  border-radius: 14px; padding: .3em .55em; display: inline-flex; align-items: center;
+}
+.ram-cerv { border: 3.5px solid #d81f1f; }
+.ram-modr { border: 3.5px solid #1a7fd4; }
+.ram-zel  { border: 3.5px solid #128a5a; }
+.krouzek  { border: 3.5px solid #d81f1f; border-radius: 999px;
+            padding: .05em .45em; display: inline-block; }
+
+</style>
+<style>
+  .obsah > * { min-width: 0; }
+  body.slajdy .obsah.jeden > svg { max-height: 62vh; }   /* široká schémata: nechat místo nadpisu */
+  code { white-space: nowrap; font: .9em ui-monospace, Menlo, Consolas, monospace; background: #f4f5f7;
+         padding: .05em .3em; border-radius: 4px; }
+  pre.kod { font: .68em/1.5 ui-monospace, Menlo, Consolas, monospace; background: #f4f5f7;
+            border: 1px solid #e0e4ea; border-radius: 10px; padding: .7em 1em;
+            overflow-x: auto; user-select: text; }
+  pre.kod .kw { color: #1145cf; font-weight: 700; }
+  pre.kod .kom { color: #8b93a7; }
+  pre.kod .str { color: #0a7d38; }
+  .veta { font-size: 1.1em; line-height: 1.45; }
+  body.cteni .veta { font-size: 1.05em; }
+  .cerv { color: #d81f1f; } .modr { color: #1f7ad8; } .zel { color: #0a7d38; }
+  .cast { font-size: .7em; text-transform: uppercase; letter-spacing: .12em; color: #d81f1f; font-weight: 700; }
+  .seznam { display: flex; flex-direction: column; gap: .5em; }
+  .seznam > div { line-height: 1.35; }
+  .ano::before { content: "✓ "; color: #0a7d38; font-weight: 700; }
+  .ne::before { content: "✗ "; color: #d81f1f; font-weight: 700; }
+  .ramecek { border: 2.5px solid #d81f1f; border-radius: 12px; padding: .5em .9em; background: #fff; }
+  .ramecek .nad { display: block; font-size: .62em; text-transform: uppercase; letter-spacing: .08em;
+                  color: #d81f1f; font-weight: 700; }
+
+  /* ---------- schémata ---------- */
+  svg .b    { fill: #fff;    stroke: #c9cfda; stroke-width: 2; }
+  svg .b-m  { fill: #e8f1fc; stroke: #1f7ad8; stroke-width: 2; }
+  svg .b-z  { fill: #e6f4ea; stroke: #0a7d38; stroke-width: 2; }
+  svg .b-o  { fill: #fff4df; stroke: #f0a030; stroke-width: 2; }
+  svg .b-c  { fill: #fff1f1; stroke: #d81f1f; stroke-width: 2; }
+  svg .b-s  { fill: #f4f5f7; stroke: #c9cfda; stroke-width: 2; }
+  svg .ram  { fill: none; stroke: #8b93a7; stroke-width: 2; stroke-dasharray: 7 6; }
+  svg .s    { fill: none; stroke: #14181f; stroke-width: 2; marker-end: url(#sipka); }
+  svg .s-m  { fill: none; stroke: #1f7ad8; stroke-width: 2.5; marker-end: url(#sipka-m); }
+  svg .s-c  { fill: none; stroke: #d81f1f; stroke-width: 2.5; marker-end: url(#sipka-c); }
+  svg .s-z  { fill: none; stroke: #0a7d38; stroke-width: 2.5; marker-end: url(#sipka-z); }
+  svg .s-p  { fill: none; stroke: #8b93a7; stroke-width: 2; stroke-dasharray: 5 5; marker-end: url(#sipka-s); }
+  svg text  { font-family: "Segoe UI", system-ui, sans-serif; fill: #14181f; font-size: 15px; }
+  svg .tc   { text-anchor: middle; }
+  svg .tb   { font-weight: 700; }
+  svg .ts   { font-size: 12.5px; fill: #5c6472; }
+  svg .tm   { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
+  svg .tv   { font-size: 19px; font-weight: 700; }
+  svg .tcer { fill: #d81f1f; } svg .tmod { fill: #1f7ad8; } svg .tzel { fill: #0a7d38; } svg .tora { fill: #b8720a; }
+</style>
+</head>
+<body data-tema="architektura" data-zpet="">
+
+<!-- společné značky šipek pro všechna schémata -->
+<svg aria-hidden="true" style="position:absolute; width:0; height:0;">
+  <defs>
+    <marker id="sipka"   viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#14181f"/></marker>
+    <marker id="sipka-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f7ad8"/></marker>
+    <marker id="sipka-c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d81f1f"/></marker>
+    <marker id="sipka-z" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0a7d38"/></marker>
+    <marker id="sipka-s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8b93a7"/></marker>
+  </defs>
+</svg>
+
+<div id="jeviste">
+
+<!-- ======================= 1 · TITULKA ======================= -->
+<section class="slajd">
+  <div class="obsah jeden">
+    <div class="sloupec" style="align-items:center; text-align:center;">
+      <div class="pozn" style="text-transform:uppercase; letter-spacing:.1em;">Objektově orientované programování · přednáška</div>
+      <div style="font-size:2.6em; font-weight:700; letter-spacing:-.02em;">Od nápadu k běžící aplikaci</div>
+      <div style="font-size:1.3em; color:#5c6472;">architektura, stack a DevOps v době agentů</div>
+      <div class="mezera"></div>
+      <svg viewBox="0 0 560 70" style="max-width:30em;">
+        <rect class="b-m" x="5" y="15" width="110" height="40" rx="9"/><text class="tc tb" x="60" y="40">frontend</text>
+        <path class="s" d="M118,35 H148"/>
+        <rect class="b-o" x="152" y="15" width="110" height="40" rx="9"/><text class="tc tb" x="207" y="40">backend</text>
+        <path class="s" d="M265,35 H295"/>
+        <rect class="b-z" x="299" y="15" width="110" height="40" rx="9"/><text class="tc tb" x="354" y="40">databáze</text>
+        <path class="s-p" d="M412,35 H442"/>
+        <rect class="b-c" x="446" y="15" width="110" height="40" rx="9"/><text class="tc tb" x="501" y="40">produkce</text>
+      </svg>
+      <div class="mezera"></div>
+      <img data-logo alt="Fakulta strojní ČVUT v Praze" style="width:15em; max-width:60vw;">
+      <div class="pozn" style="font-size:.8em;">Autor: <b>Michal Kuchař</b> · michal.kuchar@fs.cvut.cz</div>
+      <div class="pozn jen-slajdy" style="font-size:.75em;">→ &nbsp;/&nbsp; mezerník &nbsp;/&nbsp; klik = další krok&nbsp;&nbsp;·&nbsp;&nbsp;← = zpět</div>
+      <div class="jen-cteni" style="text-align:left; max-width:34em; margin-top:1.5em;">
+        <p>Kód dnes napíše agent. Co agent sám nevymyslí, je <b>architektura</b>: z jakých
+        částí se aplikace skládá, jak spolu mluví, kde běží, jak se do ní dostane změna
+        a co se stane, když něco selže. Tahle přednáška je průvodce celým stackem od nuly,
+        bez psaní kódu.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= 2 · VELKÝ OBRÁZEK ======================= -->
+<section class="slajd">
+  <h1>Velký obrázek <small>příklad: aplikace na rezervaci 3D tiskáren</small></h1>
+  <div class="obsah jeden">
+    <svg viewBox="0 0 900 440">
+      <!-- 1 · DNS -->
+      <rect class="b-m" x="10" y="150" width="150" height="70" rx="12"/>
+      <text class="tc tb" x="85" y="181">uživatel</text><text class="tc ts" x="85" y="201">prohlížeč</text>
+      <g data-k="1">
+        <path class="s-m" d="M50,148 V36 H296"/><text class="ts tmod" x="58" y="28">1 · kde je tisk.example.com?</text>
+        <path class="s-c" d="M296,58 H118 V146"/><text class="tm ts tcer" x="126" y="80">2 · 203.0.113.10</text>
+        <rect class="b-s" x="300" y="12" width="300" height="62" rx="12"/>
+        <text class="tc tb" x="450" y="37">DNS</text><text class="tc tm" x="450" y="60">tisk.example.com → 203.0.113.10</text>
+      </g>
+      <!-- 2 · požadavek na server -->
+      <rect class="ram" x="213" y="95" width="677" height="230" rx="16"/>
+      <text class="ts" x="640" y="122">server · veřejná IP <tspan class="tm">203.0.113.10</tspan></text>
+      <g data-k="2">
+        <rect class="b" x="10" y="232" width="185" height="58" rx="10"/>
+        <text class="tm" x="20" y="255">GET /api/rezervace</text><text class="tm ts" x="20" y="277">Host: tisk.example.com</text>
+        <path class="s" d="M162,185 H220"/><text class="tc ts" x="185" y="205" style="font-size:11px;">3 · HTTPS</text>
+        <rect class="b-c" x="224" y="145" width="130" height="80" rx="12"/>
+        <text class="tc tb" x="289" y="175">reverzní</text><text class="tc tb" x="289" y="193">proxy</text><text class="tc tm ts" x="289" y="214">port 443</text>
+      </g>
+      <!-- 3 · rozdělení na lokální porty -->
+      <g data-k="3">
+        <path class="s" d="M356,160 C385,160 385,138 410,138"/>
+        <path class="s" d="M356,185 H410"/>
+        <path class="s" d="M356,210 C385,210 385,282 410,282"/>
+        <rect class="b-m" x="414" y="104" width="200" height="66" rx="10"/>
+        <text class="tc tm ts" x="514" y="121">tisk.example.com/</text><text class="tc tb" x="514" y="141">frontend</text><text class="tc tm" x="514" y="161">127.0.0.1:3000</text>
+        <rect class="b-o" x="414" y="176" width="200" height="66" rx="10"/>
+        <text class="tc tm ts" x="514" y="193">tisk.example.com/api/</text><text class="tc tb" x="514" y="213">backend · API</text><text class="tc tm" x="514" y="233">127.0.0.1:8000</text>
+        <rect class="b-c" x="414" y="248" width="200" height="66" rx="10"/>
+        <text class="tc tm ts" x="514" y="265">auth.example.com</text><text class="tc tb" x="514" y="285">IdP (přihlášení)</text><text class="tc tm" x="514" y="305">127.0.0.1:8080</text>
+      </g>
+      <g data-k="4">
+        <path class="s" d="M616,209 H676"/><text class="tc tm ts" x="646" y="201">SQL</text>
+        <rect class="b-z" x="680" y="176" width="190" height="66" rx="10"/>
+        <text class="tc tb" x="775" y="199">databáze</text><text class="tc tm" x="775" y="219">127.0.0.1:5432</text><text class="tc ts" x="775" y="236">jen pro backend</text>
+        <text class="ts" x="680" y="270">ven je otevřený jen port 443,</text><text class="ts" x="680" y="287">ostatní porty jen na localhostu</text>
+      </g>
+      <!-- vývoj a provoz -->
+      <g data-k="5">
+        <rect class="b-z" x="10" y="345" width="150" height="58" rx="12"/>
+        <text class="tc tb" x="85" y="370">vývojáři</text><text class="tc ts" x="85" y="390">a agenti</text>
+        <path class="s" d="M162,374 H226"/><text class="tc tm ts" x="194" y="366">push</text>
+        <rect class="b-s" x="230" y="345" width="140" height="58" rx="10"/><text class="tc tb" x="300" y="370">repozitář</text><text class="tc ts" x="300" y="390">git</text>
+        <path class="s" d="M372,374 H416"/>
+        <rect class="b-m" x="420" y="345" width="150" height="58" rx="10"/><text class="tc tb" x="495" y="370">CI/CD</text><text class="tc ts" x="495" y="390">testy, nasazení</text>
+        <path class="s-z" d="M495,343 V329"/><text class="ts tzel" x="503" y="340">nasazení</text>
+      </g>
+      <g data-k="6">
+        <path class="s-p" d="M775,327 V341"/><text class="ts" x="783" y="338">metriky</text>
+        <rect class="b-c" x="680" y="345" width="190" height="58" rx="10"/><text class="tc tb" x="775" y="370">monitoring</text><text class="tc ts" x="775" y="390">a alerting</text>
+        <path class="s-c" d="M775,405 V426 H85 V409"/><text class="tc ts tcer" x="430" y="420">upozornění, když něco selže</text>
+      </g>
+    </svg>
+  </div>
+  <p class="jen-cteni">Mapa celé přednášky na jednom obrázku, na vymyšlené aplikaci pro rezervaci 3D tiskáren (tisk.example.com). Prohlížeč
+  se nejdřív v DNS zeptá na IP adresu serveru, pak na ni pošle požadavek. Reverzní proxy na portu 443
+  podle domény a cesty rozhodne, které aplikaci na serveru ho předá: každá poslouchá na svém
+  portu jen na localhostu (127.0.0.1), zvenku nejsou vidět. Backend pracuje s databází,
+  přihlášení ověřuje poskytovatel identity. Dole je vývoj a provoz: změna jde
+  z repozitáře přes CI/CD na server a monitoring hlídá, jestli to celé běží.</p>
+</section>
+
+<!-- ======================= 3 · DVĚ CESTY ======================= -->
+<section class="slajd">
+  <h1>Mapa přednášky: dvě cesty <small>všechno ostatní je detail</small></h1>
+  <div class="obsah jeden">
+    <svg viewBox="0 0 900 330">
+      <text class="tb tmod" x="10" y="32" style="font-size:18px;">1 · Cesta požadavku</text>
+      <text class="ts" x="228" y="32">co se stane, když napíšu adresu a zmáčknu Enter</text>
+      <g data-k="1"><rect class="b-m" x="10" y="50" width="96" height="54" rx="10"/><text class="tc" x="58" y="82">prohlížeč</text></g>
+      <g data-k="2"><path class="s-m" d="M106,77 H118"/><rect class="b-m" x="120" y="50" width="96" height="54" rx="10"/><text class="tc" x="168" y="74">DNS</text><text class="tc ts" x="168" y="93">jméno → IP</text></g>
+      <g data-k="3"><path class="s-m" d="M216,77 H228"/><rect class="b-m" x="230" y="50" width="96" height="54" rx="10"/><text class="tc" x="278" y="74">TLS</text><text class="tc ts" x="278" y="93">šifrování</text></g>
+      <g data-k="4"><path class="s-m" d="M326,77 H338"/><rect class="b-m" x="340" y="50" width="96" height="54" rx="10"/><text class="tc" x="388" y="74">server</text><text class="tc ts" x="388" y="93">VPS</text></g>
+      <g data-k="5"><path class="s-m" d="M436,77 H448"/><rect class="b-m" x="450" y="50" width="96" height="54" rx="10"/><text class="tc" x="498" y="74">reverzní</text><text class="tc" x="498" y="93">proxy</text></g>
+      <g data-k="6"><path class="s-m" d="M546,77 H558"/><rect class="b-m" x="560" y="50" width="96" height="54" rx="10"/><text class="tc" x="608" y="82">autentizace</text></g>
+      <g data-k="7"><path class="s-m" d="M656,77 H668"/><rect class="b-m" x="670" y="50" width="96" height="54" rx="10"/><text class="tc" x="718" y="82">backend</text></g>
+      <g data-k="8"><path class="s-m" d="M766,77 H778"/><rect class="b-m" x="780" y="50" width="110" height="54" rx="10"/><text class="tc" x="835" y="82">databáze</text></g>
+      <g data-k="9">
+      <text class="tb tzel" x="10" y="190" style="font-size:18px;">2 · Cesta změny</text>
+      <text class="ts" x="188" y="190">jak se nový řádek kódu dostane k uživatelům</text>
+      </g>
+      <g data-k="9"><rect class="b-z" x="10" y="208" width="96" height="54" rx="10"/><text class="tc" x="58" y="240">nápad</text></g>
+      <g data-k="10"><path class="s-z" d="M106,235 H118"/><rect class="b-z" x="120" y="208" width="96" height="54" rx="10"/><text class="tc" x="168" y="240">větev</text></g>
+      <g data-k="11"><path class="s-z" d="M216,235 H228"/><rect class="b-z" x="230" y="208" width="96" height="54" rx="10"/><text class="tc" x="278" y="240">commit</text></g>
+      <g data-k="12"><path class="s-z" d="M326,235 H338"/><rect class="b-z" x="340" y="208" width="96" height="54" rx="10"/><text class="tc" x="388" y="240">pull request</text></g>
+      <g data-k="13"><path class="s-z" d="M436,235 H448"/><rect class="b-z" x="450" y="208" width="96" height="54" rx="10"/><text class="tc" x="498" y="240">review</text></g>
+      <g data-k="14"><path class="s-z" d="M546,235 H558"/><rect class="b-z" x="560" y="208" width="96" height="54" rx="10"/><text class="tc" x="608" y="232">CI</text><text class="tc ts" x="608" y="251">testy, build</text></g>
+      <g data-k="15"><path class="s-z" d="M656,235 H668"/><rect class="b-z" x="670" y="208" width="96" height="54" rx="10"/><text class="tc" x="718" y="232">CD</text><text class="tc ts" x="718" y="251">nasazení</text></g>
+      <g data-k="16"><path class="s-z" d="M766,235 H778"/><rect class="b-z" x="780" y="208" width="110" height="54" rx="10"/><text class="tc" x="835" y="240">monitoring</text></g>
+      <g data-k="17"><rect class="b-c" x="250" y="285" width="400" height="38" rx="10"/>
+        <text class="tc tb tcer" x="450" y="309">a celou dobu: secrety, zálohy, agent</text></g>
+    </svg>
+  </div>
+</section>
+
+<!-- ======================= 4 · KLIENT A SERVER ======================= -->
+<section class="slajd">
+  <h1><span class="cast">Cesta požadavku</span><br>Klient a server <small>otázka a odpověď</small></h1>
+  <div class="obsah">
+    <svg viewBox="0 0 480 300">
+      <rect class="b-m" x="10" y="90" width="140" height="110" rx="14"/>
+      <text class="tc tb" x="80" y="140">klient</text><text class="tc ts" x="80" y="160">prohlížeč, mobil,</text><text class="tc ts" x="80" y="176">jiný program</text>
+      <rect class="b-o" x="330" y="90" width="140" height="110" rx="14"/>
+      <text class="tc tb" x="400" y="140">server</text><text class="tc ts" x="400" y="160">počítač, který</text><text class="tc ts" x="400" y="176">čeká na požadavky</text>
+      <g data-k="1"><path class="s-m" d="M155,115 H322"/>
+        <text class="tc tm tmod" x="240" y="105">GET /kviz/</text>
+        <text class="tc ts" x="240" y="135">požadavek (request)</text></g>
+      <g data-k="2"><path class="s-c" d="M325,175 H160"/>
+        <text class="tc tm tcer" x="240" y="168">200 OK + stránka</text>
+        <text class="tc ts" x="240" y="195">odpověď (response)</text></g>
+      <g data-k="3"><text class="tc ts" x="240" y="250">Server nikdy nezačne sám.</text>
+        <text class="tc ts" x="240" y="268">Vždy jen odpovídá na otázku klienta.</text></g>
+    </svg>
+    <div class="sloupec">
+      <div class="veta" data-k="1"><b>HTTP</b> je jazyk, kterým spolu mluví.</div>
+      <div class="seznam pozn" data-k="1">
+        <div><b>metoda</b>: co chci (<code>GET</code> číst, <code>POST</code> poslat)</div>
+        <div><b>adresa</b>: o co mi jde (<code>/kviz/api/test</code>)</div>
+        <div><b>hlavičky</b>: kdo jsem, jaký formát chci</div>
+        <div><b>tělo</b>: data, např. vyplněné odpovědi</div>
+      </div>
+      <div class="pozn" data-k="2">Odpověď má <b>stavový kód</b>: 200 v pořádku, 404 nenalezeno, 500 chyba serveru.</div>
+      <p class="jen-cteni">Celá webová aplikace je jen opakované kolečko otázka–odpověď.
+      Když otevřete běžnou stránku, prohlížeč pošle desítky takových požadavků: HTML, styly,
+      skripty, obrázky, data. Ve vývojářských nástrojích prohlížeče (F12, záložka Síť)
+      je uvidíte všechny.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= 5 · DNS ======================= -->
+<section class="slajd">
+  <h1>DNS <small>telefonní seznam internetu</small></h1>
+  <div class="obsah">
+    <svg viewBox="0 0 480 320">
+      <rect class="b-m" x="10" y="40" width="140" height="70" rx="12"/><text class="tc tb" x="80" y="80">prohlížeč</text>
+      <rect class="b-s" x="330" y="40" width="140" height="70" rx="12"/><text class="tc tb" x="400" y="72">DNS resolver</text><text class="tc ts" x="400" y="92">překladač jmen</text>
+      <g data-k="1"><path class="s-m" d="M155,62 H322"/><text class="tc ts" x="240" y="54">kde je app.example.com?</text></g>
+      <g data-k="2"><path class="s-c" d="M325,92 H160"/><text class="tc tm tcer" x="240" y="85">203.0.113.10</text></g>
+      <g data-k="3">
+        <rect class="b-o" x="170" y="210" width="140" height="80" rx="12"/><text class="tc tb" x="240" y="245">server</text><text class="tc tm ts" x="240" y="267">203.0.113.10</text>
+        <path class="s" d="M80,115 C80,250 120,250 165,250"/><text class="ts" x="20" y="200">teprve teď</text><text class="ts" x="20" y="216">se připojí</text></g>
+    </svg>
+    <div class="sloupec">
+      <div class="veta">Počítače se hledají podle <b>IP adresy</b>, lidé podle <b>jména</b>.</div>
+      <div class="pozn" data-k="1"><b>DNS</b> (Domain Name System) převede doménové jméno na IP adresu. Odpověď se na čas daný v záznamu (TTL) uloží do mezipaměti.</div>
+      <div class="pozn" data-k="3">Doménu si registruješ u registrátora a v DNS záznamech (typ <code>A</code> pro IPv4, <code>AAAA</code> pro IPv6) nastavíš, kam ukazuje.
+        Změna se po světě šíří minuty až hodiny.</div>
+      <div class="ramecek" data-k="3"><span class="nad">v praxi</span>
+        Víc domén může ukazovat na stejnou IP adresu. Kterou aplikaci uživatel dostane, rozhodne až reverzní proxy na serveru.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= 6 · HTTPS ======================= -->
+<section class="slajd">
+  <h1>HTTPS = HTTP přes TLS <small>šifrované spojení, ne razítko poctivosti</small></h1>
+  <div class="obsah">
+    <svg viewBox="0 0 480 320">
+      <rect class="b-m" x="10" y="110" width="120" height="70" rx="12"/><text class="tc tb" x="70" y="150">prohlížeč</text>
+      <rect class="b-o" x="350" y="110" width="120" height="70" rx="12"/><text class="tc tb" x="410" y="150">server</text>
+      <rect x="140" y="125" width="200" height="40" rx="20" fill="#e6f4ea" stroke="#0a7d38" stroke-width="2"/>
+      <text class="tc tb tzel" x="240" y="150">🔒 spojení přes TLS</text>
+      <g data-k="1"><rect class="b-c" x="170" y="215" width="140" height="60" rx="12"/>
+        <text class="tc tb" x="240" y="240">kdokoli na Wi-Fi</text><text class="tc tm ts" x="240" y="262">x9#Kq!2v…</text>
+        <path class="s-p" d="M240,212 V170"/></g>
+      <g data-k="2"><rect class="b-z" x="155" y="12" width="170" height="68" rx="12"/>
+        <text class="tc tb" x="240" y="38">certifikační</text><text class="tc tb" x="240" y="56">autorita (CA)</text><text class="tc ts" x="240" y="72">např. Let's Encrypt</text>
+        <path class="s-z" d="M327,46 C390,46 410,70 410,104"/>
+        <text class="ts" x="345" y="34">vydá certifikát</text></g>
+    </svg>
+    <div class="sloupec">
+      <div class="seznam">
+        <div class="ano" data-k="1">Nikdo cestou nepřečte ani nezmění, co posíláš.</div>
+        <div class="ano" data-k="2">Certifikát dokazuje, že mluvíš s <b>tou doménou</b>, kterou vidíš v adrese.</div>
+        <div class="ne" data-k="3">Nezaručuje, že je web poctivý. Podvodná stránka má zámek taky.</div>
+      </div>
+      <div class="pozn" data-k="2">Certifikát vydává <b>certifikační autorita</b> (CA). Let's Encrypt ho vydává zdarma a automaticky přes protokol ACME,
+        server si ho pak obnovuje sám.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= 7 · VPS ======================= -->
+<section class="slajd">
+  <h1>VPS a firewall <small>kus cizího počítače, celý pro tebe</small></h1>
+  <div class="obsah">
+    <svg viewBox="0 0 480 330">
+      <rect class="b-s" x="10" y="20" width="300" height="290" rx="16"/>
+      <text class="ts" x="25" y="44">fyzický server v datacentru poskytovatele</text>
+      <rect class="b" x="30" y="60" width="125" height="70" rx="10"/><text class="tc ts" x="92" y="100">cizí VPS</text>
+      <rect class="b" x="165" y="60" width="125" height="70" rx="10"/><text class="tc ts" x="227" y="100">cizí VPS</text>
+      <rect class="b" x="30" y="145" width="125" height="70" rx="10"/><text class="tc ts" x="92" y="185">cizí VPS</text>
+      <g data-k="1"><rect class="b-o" x="165" y="145" width="125" height="150" rx="10"/>
+        <text class="tc tb" x="227" y="180">tvoje VPS</text>
+        <text class="tc ts" x="227" y="202">vlastní Linux</text><text class="tc ts" x="227" y="220">root přístup</text>
+        <text class="tc ts" x="227" y="238">pevná IP adresa</text></g>
+      <g data-k="2">
+        <rect x="330" y="145" width="16" height="150" rx="4" fill="#d81f1f"/>
+        <text class="tb tcer" x="356" y="140">firewall</text>
+        <path class="s-z" d="M470,175 H300"/><text class="ts tzel" x="358" y="168">80, 443 web</text>
+        <path class="s-z" d="M470,215 H300"/><text class="ts tzel" x="358" y="208">22 SSH</text>
+        <path class="s-c" d="M470,262 H352"/><text class="ts tcer" x="358" y="255">ostatní: zavřeno</text>
+      </g>
+    </svg>
+    <div class="sloupec">
+      <div class="veta"><b>VPS</b> = virtuální privátní server (virtuální stroj u poskytovatele).</div>
+      <div class="pozn" data-k="1">Jeden fyzický stroj si přes <b>virtualizaci</b> (hypervisor) dělí víc zákazníků, každý má vlastní oddělený operační systém.
+        Platíš měsíčně a staráš se sám: aktualizace, zabezpečení, zálohy.</div>
+      <div class="pozn" data-k="2"><b>Firewall</b> filtruje provoz podle portů a adres. Zvenku jsou otevřené jen porty webu (80 HTTP, 443 HTTPS) a vzdálené správy (22 SSH),
+        databáze a interní služby naslouchají jen na lokálním rozhraní serveru.</div>
+      <div class="ramecek" data-k="2"><span class="nad">pravidlo</span>
+        Co nemusí být vidět z internetu, vidět není.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= 8 · REVERSE PROXY ======================= -->
+<section class="slajd">
+  <h1>Reverzní proxy <small>vrátný, který ví, kam koho poslat</small></h1>
+  <div class="obsah">
+    <svg viewBox="0 0 480 330">
+      <rect class="b-m" x="5" y="125" width="100" height="80" rx="12"/><text class="tc tb" x="55" y="152">požadavek</text><text class="tc tm ts" x="55" y="174">:443</text><text class="tc ts" x="55" y="192">jediný port ven</text>
+      <path class="s" d="M107,165 H140"/>
+      <rect class="b-c" x="144" y="110" width="120" height="110" rx="14"/>
+      <text class="tc tb" x="204" y="148">reverzní</text><text class="tc tb" x="204" y="166">proxy</text><text class="tc ts" x="204" y="188">Caddy, nginx,</text><text class="tc ts" x="204" y="204">Apache…</text>
+      <g data-k="1"><path class="s" d="M266,140 C295,140 295,49 314,49"/>
+        <rect class="b-o" x="318" y="14" width="158" height="70" rx="10"/><text class="tc tm ts" x="397" y="32">/api/</text><text class="tc tb" x="397" y="53">backend</text><text class="tc tm" x="397" y="74">127.0.0.1:8000</text></g>
+      <g data-k="2"><path class="s" d="M266,165 H314"/>
+        <rect class="b-c" x="318" y="130" width="158" height="70" rx="10"/><text class="tc tm ts" x="397" y="148">auth.example.com</text><text class="tc tb" x="397" y="169">IdP</text><text class="tc tm" x="397" y="190">127.0.0.1:8080</text></g>
+      <g data-k="3"><path class="s" d="M266,190 C295,190 295,281 314,281"/>
+        <rect class="b-m" x="318" y="246" width="158" height="70" rx="10"/><text class="tc tm ts" x="397" y="264">/</text><text class="tc tb" x="397" y="285">frontend</text><text class="tc tm" x="397" y="306">127.0.0.1:3000</text></g>
+    </svg>
+    <div class="sloupec">
+      <div class="veta">Jedna IP adresa, jeden veřejný port 443, <b>mnoho aplikací</b>, každá na svém lokálním portu.</div>
+      <div class="pozn" data-k="1">Reverzní proxy stojí <b>před</b> aplikacemi a podle domény nebo cesty v URL rozhodne, které z nich požadavek předá (směrování).</div>
+      <div class="pozn" data-k="2">Zároveň ukončuje TLS (<b>TLS termination</b>) a spravuje certifikáty, aby to nemusela řešit každá aplikace zvlášť.</div>
+      <div class="pozn" data-k="3">Umí se před předáním zeptat autentizační brány (<b>forward auth</b>): nepřihlášený uživatel se k aplikaci nedostane.</div>
+      <div class="pozn" data-k="3">Běžné implementace: <b>nginx</b>, <b>Apache HTTP Server</b>, <b>Caddy</b>, Traefik, HAProxy.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= 9 · FRONTEND × BACKEND × DB ======================= -->
+<section class="slajd">
+  <h1>Frontend, backend, databáze <small>kdo co dělá a kde běží</small></h1>
+  <div class="obsah jeden">
+    <svg viewBox="0 0 900 330">
+      <rect class="ram" x="10" y="20" width="250" height="290" rx="16"/><text class="ts" x="25" y="44">běží u uživatele (prohlížeč)</text>
+      <rect class="ram" x="300" y="20" width="590" height="290" rx="16"/><text class="ts" x="315" y="44">běží na serveru</text>
+      <g data-k="1"><rect class="b-m" x="35" y="70" width="200" height="200" rx="14"/>
+        <text class="tc tv tmod" x="135" y="108">FRONTEND</text>
+        <text class="tc ts" x="135" y="138">HTML · CSS · JavaScript</text>
+        <text class="tc" x="135" y="175">co uživatel vidí</text>
+        <text class="tc" x="135" y="198">a na co kliká</text>
+        <text class="tc ts" x="135" y="240">React, Vue… nebo nic</text></g>
+      <g data-k="2"><rect class="b-o" x="345" y="70" width="230" height="200" rx="14"/>
+        <text class="tc tv tora" x="460" y="108">BACKEND</text>
+        <text class="tc ts" x="460" y="138">Python · Java · Node.js…</text>
+        <text class="tc" x="460" y="175">pravidla a výpočty</text>
+        <text class="tc" x="460" y="198">kdo co smí</text>
+        <text class="tc ts" x="460" y="240">FastAPI, Django, Spring…</text>
+        <path class="s" d="M240,150 H340"/><path class="s" d="M340,190 H240"/>
+        <text class="tc tm ts" x="290" y="142">HTTP</text><text class="tc tm ts" x="290" y="210">JSON</text></g>
+      <g data-k="3"><rect class="b-z" x="660" y="70" width="200" height="200" rx="14"/>
+        <text class="tc tv tzel" x="760" y="108">DATABÁZE</text>
+        <text class="tc ts" x="760" y="138">PostgreSQL · MySQL · SQLite…</text>
+        <text class="tc" x="760" y="175">trvalá data</text>
+        <text class="tc" x="760" y="198">přežijí restart</text>
+        <path class="s" d="M580,150 H655"/><path class="s" d="M655,190 H580"/>
+        <text class="tc tm ts" x="617" y="142">SQL</text><text class="tc tm ts" x="617" y="210">řádky</text></g>
+    </svg>
+    <div class="ramecek" data-k="4" style="align-self:center;"><span class="nad">zlaté pravidlo</span>
+      Frontendu nikdo nevěří: kód v prohlížeči si uživatel může přečíst i změnit. Kontrola patří na backend.
+      <span class="pozn">Např. správné odpovědi testu nesmí nikdy dorazit do prohlížeče.</span></div>
+  </div>
+</section>
+
+<!-- ======================= 10 · API ======================= -->
+<section class="slajd">
+  <h1>Jak spolu mluví: API a JSON <small>smlouva mezi frontendem a backendem</small></h1>
+  <div class="obsah">
+    <svg viewBox="0 0 480 330">
+      <rect class="b-m" x="10" y="20" width="200" height="120" rx="12"/>
+      <text class="tb tmod" x="24" y="44">frontend</text>
+      <text class="tm" x="24" y="72">fetch("/api/rezervace",</text>
+      <text class="tm" x="24" y="92">  {method: "POST",</text>
+      <text class="tm" x="24" y="112">   body: …})</text>
+      <path class="s-m" d="M212,60 H262"/>
+      <rect class="b-o" x="266" y="20" width="200" height="120" rx="12"/>
+      <text class="tb tora" x="280" y="44">backend</text>
+      <text class="tm" x="280" y="72">POST /api/rezervace</text>
+      <text class="ts" x="280" y="96">zkontroluje kolize,</text><text class="ts" x="280" y="114">uloží rezervaci</text>
+      <g data-k="1"><path class="s-c" d="M366,145 C366,190 300,200 250,200"/>
+        <rect class="b" x="40" y="168" width="205" height="140" rx="12"/>
+        <text class="tb ts" x="54" y="190">odpověď = JSON</text>
+        <text class="tm" x="54" y="216">{</text>
+        <text class="tm" x="54" y="236">  "cislo": 17,</text>
+        <text class="tm" x="54" y="256">  "tiskarna": 2,</text>
+        <text class="tm" x="54" y="276">  "od": "10:00"</text>
+        <text class="tm" x="54" y="296">}</text></g>
+    </svg>
+    <div class="sloupec">
+      <div class="veta"><b>API</b> = seznam adres, na které se backend dá zeptat, a co vrátí.</div>
+      <table class="tab" data-k="2">
+        <tr><th>metoda</th><th>význam</th></tr>
+        <tr><td><code>GET</code></td><td>přečti</td></tr>
+        <tr><td><code>POST</code></td><td>vytvoř</td></tr>
+        <tr><td><code>PUT</code> / <code>PATCH</code></td><td>změň</td></tr>
+        <tr><td><code>DELETE</code></td><td>smaž</td></tr>
+      </table>
+      <div class="pozn" data-k="3"><b>Kódy</b>: 200 OK · 201 vytvořeno · 401 nepřihlášen · 403 nesmíš · 404 není · 500 chyba serveru</div>
+      <div class="pozn" data-k="4">Stejně volá backend <b>služby třetích stran</b>: platby, e-maily, mapy, AI modely.
+        Aplikace málokdy dělá všechno sama.</div>
+      <p class="jen-cteni">JSON je obyčejný text se strukturou, kterou přečte každý jazyk.
+      Díky pevné smlouvě (API) můžou frontend a backend vyvíjet různí lidé, nebo k jednomu
+      backendu připojit web i mobilní aplikaci.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= 11 · FASTAPI ======================= -->
+<section class="slajd">
+  <h1>Webový framework pro backend <small>příklad: FastAPI (Python)</small></h1>
+  <div class="obsah">
+<pre class="kod"><span class="kw">from</span> fastapi <span class="kw">import</span> FastAPI
+<span class="kw">from</span> pydantic <span class="kw">import</span> BaseModel
+
+app = FastAPI()
+
+<span class="kw">class</span> Rezervace(BaseModel):   <span class="kom"># tvar dat = třída</span>
+    student: str
+    tiskarna: int
+    hodin: int
+
+rezervace: list[Rezervace] = []
+
+@app.post(<span class="str">"/api/rezervace"</span>)         <span class="kom"># adresa + metoda</span>
+<span class="kw">def</span> vytvor(r: Rezervace):
+    rezervace.append(r)
+    <span class="kw">return</span> {<span class="str">"cislo"</span>: len(rezervace)}
+
+@app.get(<span class="str">"/api/rezervace"</span>)
+<span class="kw">def</span> seznam():
+    <span class="kw">return</span> rezervace</pre>
+    <div class="sloupec">
+      <div class="veta" data-k="1"><b>Validace vstupu</b> podle třídy: <code>"hodin": "abc"</code> → odpověď <b>422</b>, funkce se ani nezavolá.</div>
+      <svg viewBox="0 0 380 170" data-k="2">
+        <rect class="b" x="5" y="5" width="370" height="160" rx="12"/>
+        <rect x="5" y="5" width="370" height="32" rx="12" fill="#f4f5f7"/>
+        <text class="tm ts" x="20" y="27">…/docs   (OpenAPI, vygenerováno)</text>
+        <rect x="20" y="50" width="62" height="26" rx="5" fill="#0a7d38"/><text class="tc tb" x="51" y="68" style="fill:#fff; font-size:13px;">POST</text>
+        <text class="tm" x="94" y="68">/api/rezervace</text>
+        <rect x="20" y="88" width="62" height="26" rx="5" fill="#1f7ad8"/><text class="tc tb" x="51" y="106" style="fill:#fff; font-size:13px;">GET</text>
+        <text class="tm" x="94" y="106">/api/rezervace</text>
+        <rect class="b-s" x="250" y="125" width="110" height="28" rx="6"/><text class="tc ts" x="305" y="144">Try it out</text>
+      </svg>
+      <div class="pozn" data-k="2">Z kódu se vygeneruje popis API ve standardu <b>OpenAPI</b> a interaktivní dokumentace. Každý endpoint jde vyzkoušet v prohlížeči.</div>
+      <div class="pozn" data-k="3">Jiné frameworky: <b>Django</b>, <b>Flask</b> (Python), <b>Express</b> (Node.js), <b>Spring Boot</b> (Java), <b>ASP.NET Core</b> (C#).</div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= 12 · DATABÁZE ======================= -->
+<section class="slajd">
+  <h1>Relační databáze <small>tabulky, vztahy a SQL · příklad: PostgreSQL</small></h1>
+  <div class="obsah">
+    <svg viewBox="0 0 480 300">
+      <rect class="b-z" x="10" y="20" width="200" height="160" rx="10"/>
+      <text class="tb" x="24" y="44">studenti</text>
+      <line x1="10" y1="54" x2="210" y2="54" stroke="#0a7d38" stroke-width="1.5"/>
+      <text class="tm tb" x="24" y="76">id</text><text class="tm tb" x="70" y="76">jmeno</text><text class="tm tb" x="150" y="76">skup</text>
+      <text class="tm" x="24" y="102">1</text><text class="tm" x="70" y="102">Jana</text><text class="tm" x="150" y="102">2</text>
+      <text class="tm" x="24" y="126">2</text><text class="tm" x="70" y="126">Petr</text><text class="tm" x="150" y="126">1</text>
+      <text class="tm" x="24" y="150">3</text><text class="tm" x="70" y="150">Eva</text><text class="tm" x="150" y="150">2</text>
+      <g data-k="1"><rect class="b-z" x="270" y="20" width="200" height="160" rx="10"/>
+        <text class="tb" x="284" y="44">rezervace</text>
+        <line x1="270" y1="54" x2="470" y2="54" stroke="#0a7d38" stroke-width="1.5"/>
+        <text class="tm tb" x="284" y="76">student_id</text><text class="tm tb" x="374" y="76">tisk.</text><text class="tm tb" x="420" y="76">od</text>
+        <text class="tm" x="284" y="102">3</text><text class="tm" x="374" y="102">2</text><text class="tm" x="420" y="102">10:00</text>
+        <text class="tm" x="284" y="126">1</text><text class="tm" x="374" y="126">1</text><text class="tm" x="420" y="126">13:00</text>
+        <path class="s-c" d="M280,98 C240,98 240,146 214,146"/>
+        <text class="ts tcer" x="215" y="196">cizí klíč → řádek jiné tabulky</text></g>
+      <g data-k="2"><rect class="b" x="10" y="220" width="460" height="64" rx="10"/>
+        <text class="tm" x="24" y="246"><tspan class="tmod tb">SELECT</tspan> jmeno <tspan class="tmod tb">FROM</tspan> studenti</text>
+        <text class="tm" x="24" y="268"><tspan class="tmod tb">WHERE</tspan> skupina = 2;          → Jana, Eva</text></g>
+    </svg>
+    <div class="sloupec">
+      <div class="veta">Proč ne obyčejný soubor?</div>
+      <div class="seznam pozn">
+        <div class="ano" data-k="3"><b>Víc lidí naráz</b>: dva zápisy se nepřepíšou.</div>
+        <div class="ano" data-k="3"><b>Transakce</b>: buď proběhne celá změna, nebo nic.</div>
+        <div class="ano" data-k="3"><b>Dotazy</b>: najdi, seřaď, spoj tabulky (SQL).</div>
+        <div class="ano" data-k="3"><b>Pravidla</b>: povinné sloupce, typy, vazby.</div>
+      </div>
+      <div class="pozn" data-k="4"><b>Osobní údaje</b> (GDPR): ukládat jen to, co je opravdu potřeba, a jen jak dlouho je potřeba.</div>
+      <div class="pozn" data-k="4">Relační DB (<b>RDBMS</b>): PostgreSQL, MySQL/MariaDB, SQLite (jeden soubor). Bez pevných tabulek: <b>NoSQL</b>, např. dokumentová MongoDB.
+        Kód s databází často mluví přes <b>ORM</b> (objektově-relační mapování): řádek tabulky = objekt.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= 13 · FRONTEND ======================= -->
+<section class="slajd">
+  <h1>Frontendový framework: komponenty <small>stránka složená z kostek</small></h1>
+  <div class="obsah">
+    <svg viewBox="0 0 480 320">
+      <rect class="b-m" x="180" y="10" width="120" height="44" rx="10"/><text class="tc tb" x="240" y="38">Aplikace</text>
+      <g data-k="1">
+        <rect class="b-m" x="20" y="100" width="120" height="44" rx="10"/><text class="tc" x="80" y="128">Hlavička</text>
+        <rect class="b-m" x="180" y="100" width="120" height="44" rx="10"/><text class="tc" x="240" y="128">Kalendář</text>
+        <rect class="b-m" x="340" y="100" width="120" height="44" rx="10"/><text class="tc" x="400" y="128">Formulář</text>
+        <path class="s" d="M220,56 L90,96"/><path class="s" d="M240,56 V96"/><path class="s" d="M260,56 L390,96"/></g>
+      <g data-k="2">
+        <rect class="b" x="110" y="190" width="100" height="40" rx="8"/><text class="tc ts" x="160" y="215">Tiskárna 1</text>
+        <rect class="b" x="190" y="240" width="100" height="40" rx="8"/><text class="tc ts" x="240" y="265">Tiskárna 2</text>
+        <rect class="b" x="270" y="190" width="100" height="40" rx="8"/><text class="tc ts" x="320" y="215">Tiskárna 3</text>
+        <path class="s" d="M225,146 L170,186"/><path class="s" d="M240,146 V236"/><path class="s" d="M255,146 L310,186"/>
+        <text class="tc ts" x="240" y="305">komponentu napíšeš jednou, použiješ mnohokrát</text></g>
+    </svg>
+    <div class="sloupec">
+      <div class="veta" data-k="3"><b>Změníš stav, framework překreslí jen to, co se změnilo.</b></div>
+      <table class="tab" data-k="4">
+        <tr><td><b>React</b></td><td>nejrozšířenější, standard v průmyslu</td></tr>
+        <tr><td><b>Vue</b>, <b>Svelte</b></td><td>jednodušší začátek</td></tr>
+        <tr><td><b>Astro</b></td><td>generátor statických webů</td></tr>
+        <tr><td><b>bez frameworku</b></td><td>čisté HTML a JS, stačí na jednoduché aplikace</td></tr>
+      </table>
+      <div class="pozn" data-k="4">Framework nemusí být vždy. Architekt volí nástroj podle úlohy, ne podle módy.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= NIKDY NEVĚŘ VSTUPU ======================= -->
+<section class="slajd">
+  <h1>Nikdy nevěř vstupu <small>dvě klasické díry webových aplikací</small></h1>
+  <div class="obsah">
+    <div class="sloupec">
+      <div class="veta"><b class="cerv">SQL injection</b> <span class="pozn">vstup se stane kusem dotazu</span></div>
+<pre class="kod" style="font-size:.8em;"><span class="kom"># ✗ text od uživatele vlepený do SQL</span>
+sql = (<span class="str">"SELECT * FROM studenti "</span>
+       f<span class="str">"WHERE jmeno = '{jmeno}'"</span>)</pre>
+      <div class="pozn" data-k="1">Uživatel zadá jméno <code>x' OR '1'='1</code> a podmínka platí pro každý řádek:
+        dostane <b>všechny studenty</b>. Podobně jde data měnit nebo mazat.</div>
+<pre class="kod" data-k="2" style="font-size:.8em;"><span class="kom"># ✓ parametrizovaný dotaz: vstup je jen hodnota</span>
+cur.execute(<span class="str">"SELECT * FROM studenti "</span>
+            <span class="str">"WHERE jmeno = %s"</span>, (jmeno,))</pre>
+    </div>
+    <div class="sloupec">
+      <div class="veta" data-k="3"><b class="cerv">XSS</b> <span class="pozn">cross-site scripting: vstup se stane kódem stránky</span></div>
+<pre class="kod" data-k="3" style="font-size:.8em;"><span class="kom"># komentář, který někdo uloží:</span>
+Super tiskárna!
+&lt;script&gt;posli(document.cookie)&lt;/script&gt;</pre>
+      <div class="pozn" data-k="4">Když web komentář vloží do stránky jako HTML, skript se spustí
+        <b>každému</b>, kdo ho otevře, a může mu ukrást přihlášení.</div>
+      <div class="pozn" data-k="5"><span class="ano"></span>Obrana: výstup <b>escapovat</b> (<code>&amp;lt;script&amp;gt;</code> se zobrazí jako text).
+        Frameworky jako React to dělají samy, pokud to nevypneš.</div>
+      <div class="ramecek" data-k="6"><span class="nad">a cizí kód</span>
+        Knihovny z pip a npm běží s právy tvé aplikace. Aktualizovat (Dependabot), používat ověřené balíčky
+        a dát pozor na podvrhy s podobným jménem.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= 14 · AUTENTIZACE ======================= -->
+<section class="slajd">
+  <h1>Přihlášení: autentizace × autorizace <small>přihlášení nepiš sám</small></h1>
+  <div class="obsah">
+    <svg viewBox="0 0 480 340">
+      <rect class="b-m" x="10" y="20" width="110" height="60" rx="12"/><text class="tc tb" x="65" y="55">uživatel</text>
+      <rect class="b-o" x="185" y="20" width="110" height="60" rx="12"/><text class="tc tb" x="240" y="55">aplikace</text>
+      <rect class="b-c" x="348" y="14" width="132" height="68" rx="12"/><text class="tc tb" x="414" y="36">IdP</text><text class="tc ts" x="414" y="55">poskytovatel identity</text><text class="tc ts" x="414" y="72">Keycloak, Entra ID</text>
+      <line x1="65" y1="82" x2="65" y2="325" stroke="#d6dae2" stroke-width="2"/>
+      <line x1="240" y1="82" x2="240" y2="325" stroke="#d6dae2" stroke-width="2"/>
+      <line x1="415" y1="82" x2="415" y2="325" stroke="#d6dae2" stroke-width="2"/>
+      <g data-k="1"><path class="s" d="M70,110 H234"/><text class="tc ts" x="152" y="104">1 · chci rezervovat</text></g>
+      <g data-k="2"><path class="s" d="M235,145 H71"/><text class="tc ts" x="152" y="139">2 · přihlas se tam</text>
+        <path class="s" d="M70,165 C200,165 280,165 409,165"/><text class="tc ts" x="300" y="159">3 · přesměrování</text></g>
+      <g data-k="3"><rect class="b-c" x="350" y="185" width="130" height="40" rx="8"/><text class="tc ts" x="415" y="210">heslo + MFA</text></g>
+      <g data-k="4"><path class="s-c" d="M409,250 H246"/><text class="tc ts tcer" x="328" y="244">4 · token (kdo to je)</text></g>
+      <g data-k="5"><rect class="b-z" x="160" y="268" width="160" height="56" rx="10"/>
+        <text class="tc tb" x="240" y="292">5 · autorizace</text><text class="tc ts" x="240" y="312">role student → smí</text></g>
+    </svg>
+    <div class="sloupec">
+      <div class="veta"><b class="cerv">Autentizace</b>: kdo jsi? <span class="pozn">heslo, MFA</span></div>
+      <div class="veta" data-k="5"><b class="zel">Autorizace</b>: co smíš? <span class="pozn">role, oprávnění</span></div>
+      <div class="pozn" data-k="4">Aplikace nikdy nevidí heslo. Dostane jen podepsaný <b>token</b>, že uživatel je ten, za koho se vydává.</div>
+      <div class="pozn" data-k="5"><b>Poskytovatel identity</b> (IdP) spravuje uživatele, role a MFA a umožní jedno přihlášení do více aplikací (<b>SSO</b>) přes standardy <b>OAuth 2.0 / OpenID Connect</b> nebo SAML. Open-source příklad: <b>Keycloak</b>; dále Microsoft Entra ID, Okta.</div>
+      <div class="ramecek" data-k="5"><span class="nad">příklad</span>
+        Přihlášení školním účtem: IdP je škola, aplikace dostane jen jméno a roli. Hesla nikdy neukládá.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= STAV: COOKIE, SESSION, TOKEN ======================= -->
+<section class="slajd">
+  <h1>HTTP si nic nepamatuje <small>jak web ví, že jsem přihlášený</small></h1>
+  <div class="obsah">
+    <svg viewBox="0 0 480 330">
+      <rect class="b-m" x="10" y="10" width="120" height="44" rx="10"/><text class="tc tb" x="70" y="38">prohlížeč</text>
+      <rect class="b-o" x="350" y="10" width="120" height="44" rx="10"/><text class="tc tb" x="410" y="38">server</text>
+      <line x1="70" y1="56" x2="70" y2="320" stroke="#d6dae2" stroke-width="2"/>
+      <line x1="410" y1="56" x2="410" y2="320" stroke="#d6dae2" stroke-width="2"/>
+      <g data-k="1"><path class="s" d="M74,85 H404"/><text class="tc tm ts" x="240" y="78">POST /login   jméno + heslo</text></g>
+      <g data-k="2"><rect class="b-z" x="300" y="96" width="170" height="34" rx="8"/><text class="tc ts" x="385" y="118">session abc123 = jana</text>
+        <path class="s-c" d="M404,150 H76"/><text class="tc tm ts tcer" x="230" y="143">Set-Cookie: session=abc123</text></g>
+      <g data-k="3"><path class="s" d="M74,205 H404"/><text class="tc tm ts" x="240" y="185">GET /api/rezervace</text>
+        <text class="tc tm ts tmod" x="240" y="199">Cookie: session=abc123</text></g>
+      <g data-k="4"><rect class="b-z" x="300" y="215" width="170" height="34" rx="8"/><text class="tc ts" x="385" y="237">abc123? to je jana</text>
+        <path class="s-c" d="M404,275 H76"/><text class="tc tm ts tcer" x="240" y="268">200 OK + janiny rezervace</text></g>
+    </svg>
+    <div class="sloupec">
+      <div class="veta">HTTP je <b>bezstavové</b>: každý požadavek je pro server nový.</div>
+      <div class="pozn" data-k="2"><b>Cookie</b>: malý údaj, který prohlížeč sám přikládá ke každému dalšímu požadavku na stejnou doménu.</div>
+      <div class="pozn" data-k="3"><b>Session</b>: server si pamatuje, komu které id patří.
+        Druhá cesta je <b>token</b> (např. JWT): podepsaný údaj „kdo jsem“, který server jen ověří a nic si neukládá.
+        Posílá se v hlavičce <code>Authorization: Bearer …</code>.</div>
+      <div class="ramecek" data-k="4"><span class="nad">kdo ukradne cookie, je přihlášený za tebe</span>
+        Proto příznaky <code>HttpOnly</code> (JavaScript ji nepřečte), <code>Secure</code> (jen přes HTTPS)
+        a <code>SameSite</code> (neposílá se z cizích webů).</div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= 15 · DOCKER ======================= -->
+<section class="slajd">
+  <h1>Kontejnery <small>aplikace i s prostředím v krabici · příklad: Docker</small></h1>
+  <div class="obsah">
+    <svg viewBox="0 0 480 320">
+      <rect class="b-s" x="10" y="20" width="150" height="110" rx="10"/>
+      <text class="tb" x="24" y="44">Dockerfile</text>
+      <text class="tm ts" x="24" y="68">FROM python:3.12</text>
+      <text class="tm ts" x="24" y="86">COPY . /app</text>
+      <text class="tm ts" x="24" y="104">CMD python app.py</text>
+      <text class="tc ts" x="85" y="150">recept</text>
+      <g data-k="1"><path class="s" d="M162,75 H182"/>
+        <rect class="b-m" x="184" y="30" width="110" height="90" rx="10"/>
+        <text class="tc tb" x="239" y="70">image</text><text class="tc ts" x="239" y="92">hotová šablona</text>
+        <text class="tc ts tmod" x="239" y="150">≈ třída</text></g>
+      <g data-k="2"><path class="s" d="M296,60 L340,40"/><path class="s" d="M296,75 H340"/><path class="s" d="M296,90 L340,110"/>
+        
+        <rect class="b-o" x="344" y="20" width="126" height="36" rx="8"/><text class="tc ts" x="407" y="43">kontejner 1</text>
+        <rect class="b-o" x="344" y="58" width="126" height="36" rx="8"/><text class="tc ts" x="407" y="81">kontejner 2</text>
+        <rect class="b-o" x="344" y="96" width="126" height="36" rx="8"/><text class="tc ts" x="407" y="119">kontejner 3</text>
+        <text class="tc ts tora" x="407" y="150">≈ objekty</text></g>
+      <g data-k="3"><rect class="b" x="10" y="180" width="460" height="125" rx="12"/>
+        <text class="tb" x="24" y="204">compose.yml</text><text class="ts" x="150" y="204">Docker Compose: víc kontejnerů v jednom souboru</text>
+        <text class="tm" x="24" y="230">services:</text>
+        <text class="tm" x="24" y="250">  web:  { build: ., ports: ["127.0.0.1:8000:8000"] }</text>
+        <text class="tm" x="24" y="270">  db:   { image: postgres:17 }</text>
+        <text class="tm ts" x="24" y="292">docker compose up -d   → běží všechno</text></g>
+    </svg>
+    <div class="sloupec">
+      <div class="veta">„U mě to funguje“ přestává být výmluva.</div>
+      <div class="pozn" data-k="1"><code>docker build</code>: z receptu vznikne image. Image obsahuje aplikaci i všechno, co potřebuje: verzi Pythonu, knihovny, nastavení.</div>
+      <div class="pozn" data-k="2"><code>docker run</code>: kontejner je běžící instance. Jako třída a objekt: z jedné šablony jich spustíš kolik chceš.</div>
+      <div class="pozn" data-k="3">Nasazení nové verze = nový image a restart kontejneru. Řízení mnoha kontejnerů na mnoha strojích je <b>orchestrace</b> (Kubernetes).</div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= 16 · CELÝ STACK ======================= -->
+<section class="slajd">
+  <h1>Celý stack na jednom obrázku <small>aplikace na rezervaci 3D tiskáren</small></h1>
+  <div class="obsah jeden">
+    <svg viewBox="0 0 900 400">
+      <rect class="b-m" x="10" y="160" width="120" height="70" rx="12"/><text class="tc tb" x="70" y="192">prohlížeč</text><text class="tc ts" x="70" y="212">React aplikace</text>
+      <rect class="ram" x="170" y="15" width="720" height="375" rx="16"/>
+      <text class="ts" x="185" y="38">server (VPS) · kontejnery v Docker Compose</text>
+      <path class="s" d="M132,195 H196"/><text class="tc ts" x="164" y="185">HTTPS</text>
+      <rect class="b-c" x="200" y="155" width="120" height="80" rx="12"/><text class="tc tb" x="260" y="185">reverzní</text><text class="tc tb" x="260" y="203">proxy</text><text class="tc tm ts" x="260" y="222">:443</text>
+      <g data-k="1"><path class="s" d="M322,175 C360,175 360,95 396,95"/><text class="tm ts" x="336" y="120">/</text>
+        <rect class="b-m" x="400" y="60" width="170" height="70" rx="12"/><text class="tc tb" x="485" y="91">frontend</text><text class="tc ts" x="485" y="111">React · <tspan class="tm">:3000</tspan></text></g>
+      <g data-k="2"><path class="s" d="M322,215 C360,215 360,295 396,295"/><text class="tm ts" x="330" y="275">/api</text>
+        <rect class="b-o" x="400" y="260" width="170" height="70" rx="12"/><text class="tc tb" x="485" y="291">backend · API</text><text class="tc ts" x="485" y="311">FastAPI · <tspan class="tm">:8000</tspan></text></g>
+      <g data-k="3"><path class="s" d="M572,295 H656"/><text class="tc tm ts" x="614" y="287">SQL</text>
+        <rect class="b-z" x="660" y="260" width="200" height="70" rx="12"/><text class="tc tb" x="760" y="291">databáze</text><text class="tc ts" x="760" y="311">PostgreSQL · <tspan class="tm">:5432</tspan></text></g>
+      <g data-k="4"><rect class="b-c" x="660" y="60" width="200" height="70" rx="12"/><text class="tc tb" x="760" y="91">poskytovatel identity</text><text class="tc ts" x="760" y="111">Keycloak · <tspan class="tm">:8080</tspan></text>
+        <path class="s-p" d="M572,280 C620,240 680,180 740,134"/><text class="ts" x="640" y="200">ověření tokenu</text></g>
+      <g data-k="5"><rect class="b-s" x="400" y="160" width="170" height="64" rx="12"/>
+        <text class="tc tb" x="485" y="188">secrety (.env)</text><text class="tc ts" x="485" y="208">proměnné prostředí</text>
+        <path class="s-p" d="M485,226 V256"/><path class="s-p" d="M572,192 C620,192 700,230 740,256"/></g>
+    </svg>
+  </div>
+  <p class="jen-cteni">Tohle je typický „moderní stack“ malé webové aplikace: Postgres + FastAPI +
+  React + Keycloak, všechno v kontejnerech (Docker Compose), za reverzní proxy na jedné VPS. Ven je vidět jen
+  reverzní proxy. Databáze nemá žádný port do internetu, hesla jsou v souboru .env mimo git.</p>
+</section>
+
+<!-- ======================= KDE JE V TOM OOP ======================= -->
+<section class="slajd">
+  <h1>Kde je v tom OOP? <small>všude</small></h1>
+  <div class="obsah jeden">
+    <svg viewBox="0 0 900 360">
+      <text class="tc tb tmod" x="130" y="12" style="font-size:13px;">OOP</text>
+      <text class="tb tora" x="336" y="12" style="font-size:13px;">webová aplikace</text>
+      <g data-k="1"><rect class="b-m" x="20" y="18" width="220" height="46" rx="10"/><text class="tc tb" x="130" y="47">třída</text>
+        <path class="s" d="M242,41 H316"/>
+        <rect class="b-o" x="320" y="18" width="560" height="46" rx="10"/><text class="tb" x="336" y="38">datový model</text><text class="ts" x="336" y="56">class Rezervace(BaseModel) popisuje, jak rezervace vypadá</text></g>
+      <g data-k="2"><rect class="b-m" x="20" y="74" width="220" height="46" rx="10"/><text class="tc tb" x="130" y="103">objekt (instance)</text>
+        <path class="s" d="M242,97 H316"/>
+        <rect class="b-o" x="320" y="74" width="560" height="46" rx="10"/><text class="tb" x="336" y="94">konkrétní záznam</text><text class="ts" x="336" y="112">jedna rezervace = řádek v databázi = JSON v odpovědi</text></g>
+      <g data-k="3"><rect class="b-m" x="20" y="130" width="220" height="46" rx="10"/><text class="tc tb" x="130" y="159">zapouzdření</text>
+        <path class="s" d="M242,153 H316"/>
+        <rect class="b-o" x="320" y="130" width="560" height="46" rx="10"/><text class="tb" x="336" y="150">API</text><text class="ts" x="336" y="168">zvenku jen endpointy, vnitřek backendu se může měnit</text></g>
+      <g data-k="4"><rect class="b-m" x="20" y="186" width="220" height="46" rx="10"/><text class="tc tb" x="130" y="215">rozhraní</text>
+        <path class="s" d="M242,209 H316"/>
+        <rect class="b-o" x="320" y="186" width="560" height="46" rx="10"/><text class="tb" x="336" y="206">kontrakt API (OpenAPI)</text><text class="ts" x="336" y="224">frontend ví, co smí volat a co dostane zpátky</text></g>
+      <g data-k="5"><rect class="b-m" x="20" y="242" width="220" height="46" rx="10"/><text class="tc tb" x="130" y="271">dědičnost</text>
+        <path class="s" d="M242,265 H316"/>
+        <rect class="b-o" x="320" y="242" width="560" height="46" rx="10"/><text class="tb" x="336" y="262">frameworky</text><text class="ts" x="336" y="280">Rezervace dědí z BaseModel validaci, převod na JSON…</text></g>
+      <g data-k="6"><rect class="b-m" x="20" y="298" width="220" height="46" rx="10"/><text class="tc tb" x="130" y="327">kompozice</text>
+        <path class="s" d="M242,321 H316"/>
+        <rect class="b-o" x="320" y="298" width="560" height="46" rx="10"/><text class="tb" x="336" y="318">komponenty a služby</text><text class="ts" x="336" y="336">stránka složená z komponent, aplikace ze služeb</text></g>
+    </svg>
+    <div class="ramecek" data-k="6" style="align-self:center;"><span class="nad">pointa</span>
+      OOP není školní cvičení. Přesně takhle se skládají webové aplikace: data jako třídy, části za rozhraními, celek z menších kostek.</div>
+  </div>
+</section>
+
+<!-- ======================= 17 · GIT ======================= -->
+<section class="slajd">
+  <h1><span class="cast">Cesta změny</span><br>Správa verzí: git <small>historie každé změny · hosting GitHub, GitLab</small></h1>
+  <div class="obsah">
+    <svg viewBox="0 0 480 300">
+      <text class="tb" x="10" y="60">main</text>
+      <line x1="60" y1="55" x2="460" y2="55" stroke="#14181f" stroke-width="3"/>
+      <circle cx="90"  cy="55" r="11" fill="#fff" stroke="#14181f" stroke-width="3"/>
+      <circle cx="160" cy="55" r="11" fill="#fff" stroke="#14181f" stroke-width="3"/>
+      <g data-k="1"><path d="M160,55 C190,55 190,130 225,130 H340" fill="none" stroke="#0a7d38" stroke-width="3"/>
+        <circle cx="240" cy="130" r="11" fill="#fff" stroke="#0a7d38" stroke-width="3"/>
+        <circle cx="310" cy="130" r="11" fill="#fff" stroke="#0a7d38" stroke-width="3"/>
+        <text class="tb tzel" x="215" y="165">větev: upozorneni-mailem</text></g>
+      <g data-k="2"><path d="M310,130 C370,130 370,55 400,55" fill="none" stroke="#0a7d38" stroke-width="3"/>
+        <circle cx="400" cy="55" r="13" fill="#e6f4ea" stroke="#0a7d38" stroke-width="3"/>
+        <text class="tc ts tzel" x="400" y="30">sloučení (merge)</text></g>
+      <text class="tc ts" x="125" y="90">commity</text>
+      <g data-k="3"><rect class="b-m" x="20" y="205" width="150" height="70" rx="12"/><text class="tc tb" x="95" y="235">můj počítač</text><text class="tc ts" x="95" y="255">lokální repozitář</text>
+        <rect class="b-s" x="296" y="205" width="178" height="70" rx="12"/><text class="tc tb" x="385" y="232">vzdálený repozitář</text><text class="tc ts" x="385" y="254">GitHub, GitLab…</text>
+        <path class="s" d="M172,228 H292"/><text class="tc tm ts" x="232" y="221">push</text>
+        <path class="s" d="M292,256 H174"/><text class="tc tm ts" x="232" y="272">pull</text></g>
+    </svg>
+    <div class="sloupec">
+      <div class="seznam pozn">
+        <div><b>commit</b>: uložený stav všech souborů s popisem, kdo a proč</div>
+        <div data-k="1"><b>větev</b>: rozpracovaná změna, která nerozbije hlavní verzi</div>
+        <div data-k="2"><b>merge</b>: hotová změna se vrátí do <code>main</code></div>
+        <div data-k="3"><b>vzdálený repozitář</b> (remote): sdílená kopie na serveru. Hostují ho platformy GitHub, GitLab, Bitbucket, které k tomu přidávají review a CI/CD</div>
+      </div>
+      <div class="ramecek" data-k="3"><span class="nad">infrastructure as code</span>
+        I konfigurace serveru patří do gitu. Pak jde celý server kdykoli postavit znovu.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= 18 · PULL REQUEST ======================= -->
+<section class="slajd">
+  <h1>Pull request a review <small>do main nic neprojde bez kontroly</small></h1>
+  <div class="obsah jeden">
+    <svg viewBox="0 0 900 300">
+      <rect class="b-z" x="10" y="110" width="130" height="70" rx="12"/><text class="tc tb" x="75" y="142">větev</text><text class="tc ts" x="75" y="162">hotová změna</text>
+      <path class="s" d="M142,145 H186"/>
+      <rect class="b-m" x="190" y="85" width="190" height="120" rx="14"/>
+      <text class="tc tb" x="285" y="109">pull request</text><text class="tc ts" x="285" y="126">(GitLab: merge request)</text>
+      <text class="tc ts" x="285" y="146">popis: co a proč</text>
+      <text class="tc ts" x="285" y="166">diff: co se změnilo</text>
+      <text class="tc ts" x="285" y="186">diskuse nad řádky</text>
+      <g data-k="1"><path class="s" d="M382,120 C420,120 420,60 456,60"/>
+        <rect class="b-o" x="460" y="30" width="200" height="60" rx="12"/><text class="tc tb" x="560" y="56">✓ CI: kontroly prošly</text><text class="tc ts" x="560" y="76">automaticky, u každé změny</text></g>
+      <g data-k="2"><path class="s" d="M382,170 C420,170 420,230 456,230"/>
+        <rect class="b-o" x="460" y="200" width="200" height="60" rx="12"/><text class="tc tb" x="560" y="226">✓ code review</text><text class="tc ts" x="560" y="246">schválení kolegou (agent radí)</text></g>
+      <g data-k="3"><path class="s-z" d="M662,60 C700,60 700,135 736,135"/><path class="s-z" d="M662,230 C700,230 700,155 736,155"/>
+        <rect class="b-z" x="740" y="110" width="150" height="70" rx="12"/><text class="tc tb" x="815" y="142">merge</text><text class="tc ts" x="815" y="162">do main</text></g>
+      <g data-k="4"><text class="tc tcer tb" x="450" y="290">ochrana větve (branch protection): bez zelených kontrol a schválení nelze sloučit</text></g>
+    </svg>
+  </div>
+  <p class="jen-cteni">Pull request (na GitLabu merge request) je žádost „vezměte moji změnu“.
+  Je to hlavní místo kontroly kvality: automatické testy a lidské oko. Agent dnes umí
+  pull request otevřít i zrecenzovat. Schválení a odpovědnost ale zůstávají na člověku.</p>
+</section>
+
+<!-- ======================= 19 · TESTY ======================= -->
+<section class="slajd">
+  <h1>Testy <small>kód, který kontroluje kód</small></h1>
+  <div class="obsah">
+    <svg viewBox="0 0 480 320">
+      <g data-k="3"><polygon points="240,20 300,110 180,110" fill="#fff1f1" stroke="#d81f1f" stroke-width="2"/>
+        <text class="tc tb" x="240" y="90">E2E</text><text class="ts" x="320" y="70">end-to-end: celá aplikace</text><text class="ts" x="320" y="88">málo, pomalé</text></g>
+      <g data-k="2"><polygon points="178,113 302,113 362,203 118,203" fill="#fff4df" stroke="#f0a030" stroke-width="2"/>
+        <text class="tc tb" x="240" y="165">integrační</text><text class="ts" x="372" y="155">backend + DB</text><text class="ts" x="372" y="173">dohromady</text></g>
+      <g data-k="1"><polygon points="116,206 364,206 424,296 56,296" fill="#e6f4ea" stroke="#0a7d38" stroke-width="2"/>
+        <text class="tc tb" x="240" y="258">jednotkové (unit)</text><text class="tc ts" x="240" y="280">jedna funkce · hodně, rychlé</text></g>
+    </svg>
+    <div class="sloupec">
+<pre class="kod"><span class="kw">def</span> test_kolize():
+    kal = Kalendar()
+    kal.rezervuj(tiskarna=1, od=10, do=12)
+    <span class="kw">assert</span> <span class="kw">not</span> kal.je_volno(tiskarna=1, od=11)</pre>
+      <div class="pozn" data-k="1">Test je <b>známý vstup a očekávaný výsledek</b>. Spustí se sám při každé změně.</div>
+      <div class="ramecek" data-k="4"><span class="nad">v době agentů</span>
+        Test je kritérium hotové práce. Agent opravuje, dokud testy neprojdou. Proto je musí napsat nebo zkontrolovat člověk.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= 20 · CI/CD ======================= -->
+<section class="slajd">
+  <h1>CI/CD <small>průběžná integrace a průběžné nasazování</small></h1>
+  <div class="obsah">
+    <svg viewBox="0 0 480 330">
+      <rect class="b-z" x="10" y="20" width="110" height="50" rx="10"/><text class="tc tb" x="65" y="50">push</text>
+      <rect class="ram" x="140" y="5" width="330" height="140" rx="14"/><text class="tb tmod" x="155" y="27">CI · continuous integration</text>
+      <path class="s" d="M122,45 H160"/>
+      <g data-k="1"><rect class="b-m" x="164" y="40" width="88" height="44" rx="8"/><text class="tc" x="208" y="67">linter</text>
+        <rect class="b-m" x="270" y="40" width="88" height="44" rx="8"/><text class="tc" x="314" y="67">testy</text>
+        <rect class="b-m" x="376" y="40" width="88" height="44" rx="8"/><text class="tc" x="420" y="67">sestavení</text>
+        <path class="s-m" d="M252,62 H267"/><path class="s-m" d="M358,62 H373"/>
+        <text class="ts" x="155" y="128">selže cokoli → konec</text></g>
+      <g data-k="2"><rect class="ram" x="140" y="165" width="330" height="150" rx="14"/><text class="tb tzel" x="155" y="187">CD · continuous delivery / deployment</text>
+        <path class="s" d="M305,146 V164"/>
+        <rect class="b-o" x="164" y="210" width="130" height="50" rx="8"/><text class="tc" x="229" y="240">staging</text>
+        <path class="s" d="M296,235 H330"/>
+        <rect class="b-c" x="334" y="210" width="126" height="50" rx="8"/><text class="tc tb" x="397" y="240">produkce</text>
+        <text class="ts" x="155" y="290">delivery: ruční schválení · deployment: automaticky</text></g>
+    </svg>
+    <div class="sloupec">
+<pre class="kod" data-k="3"><span class="kom"># .github/workflows/testy.yml</span>
+<span class="kw">on</span>: [push, pull_request]
+<span class="kw">jobs</span>:
+  testy:
+    <span class="kw">runs-on</span>: ubuntu-latest
+    <span class="kw">steps</span>:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+      - run: pip install -r requirements.txt
+      - run: pytest</pre>
+      <div class="pozn" data-k="3">Definice <b>pipeline</b> jako kód. <b>GitHub Actions</b> ji spustí na čistém stroji (runner) při každém pushi; obdobně GitLab CI/CD nebo Jenkins.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= 21 · PROSTŘEDÍ ======================= -->
+<section class="slajd">
+  <h1>Prostředí (environments) <small>kde se smí rozbít a kde ne</small></h1>
+  <div class="obsah jeden">
+    <svg viewBox="0 0 900 260">
+      <rect class="b-z" x="20" y="40" width="250" height="150" rx="14"/>
+      <text class="tc tv tzel" x="145" y="80">vývojové (dev)</text>
+      <text class="tc" x="145" y="115">můj počítač</text>
+      <text class="tc ts" x="145" y="140">vymyšlená data</text><text class="tc ts" x="145" y="160">rozbít se smí</text>
+      <g data-k="1"><path class="s" d="M272,115 H318"/>
+        <rect class="b-o" x="322" y="40" width="250" height="150" rx="14"/>
+        <text class="tc tv tora" x="447" y="80">testovací (staging)</text>
+        <text class="tc" x="447" y="115">kopie produkce</text>
+        <text class="tc ts" x="447" y="140">testovací data</text><text class="tc ts" x="447" y="160">poslední zkouška</text></g>
+      <g data-k="2"><path class="s" d="M574,115 H620"/>
+        <rect class="b-c" x="624" y="40" width="250" height="150" rx="14"/>
+        <text class="tc tv tcer" x="749" y="80">produkční (prod)</text>
+        <text class="tc" x="749" y="115">skuteční uživatelé</text>
+        <text class="tc ts" x="749" y="140">skutečná data</text><text class="tc ts" x="749" y="160">rozbít se nesmí</text></g>
+      <g data-k="3"><text class="tc tb" x="450" y="235">Stejný kód, jiná konfigurace a <tspan class="tcer">jiné secrety</tspan> v každém prostředí.</text></g>
+    </svg>
+  </div>
+  <p class="jen-cteni">Co běží v produkci, používají skuteční lidé. Proto se změny zkoušejí jinde
+  a nasazují se ve chvíli, kdy co nejméně vadí. Malý projekt staging často nemá,
+  ale princip „nezkoušej věci na lidech“ platí vždycky.</p>
+</section>
+
+<!-- ======================= 22 · SECRETY: CO A KAM ======================= -->
+<section class="slajd">
+  <h1>Správa secretů <small>co je tajné a kam to (ne)patří</small></h1>
+  <div class="obsah">
+    <svg viewBox="0 0 480 340">
+      <rect class="b-m" x="10" y="20" width="200" height="150" rx="14"/>
+      <text class="tc tb tmod" x="110" y="48">KÓD</text>
+      <text class="tc ts" x="110" y="74">v gitu, vidí ho tým,</text><text class="tc ts" x="110" y="92">agent, možná i svět</text>
+      <text class="tc tm" x="110" y="130">heslo = os.environ[</text><text class="tc tm" x="110" y="150">"DB_HESLO"]</text>
+      <rect class="b-c" x="270" y="20" width="200" height="150" rx="14"/>
+      <text class="tc tb tcer" x="370" y="48">SECRET</text>
+      <text class="tc ts" x="370" y="74">mimo git, jen tam,</text><text class="tc ts" x="370" y="92">kde je potřeba</text>
+      <text class="tc tm" x="370" y="130">DB_HESLO=k8#…</text>
+      <path class="s-c" d="M268,140 H214"/><text class="tc ts" x="241" y="190">dosadí se</text><text class="tc ts" x="241" y="206">až za běhu</text>
+      <g data-k="1"><rect class="b" x="10" y="230" width="460" height="95" rx="12"/>
+        <text class="tb" x="24" y="256">Secret je cokoli, co otevírá dveře:</text>
+        <text class="ts" x="24" y="280">hesla k databázi · API klíče (OpenAI, platby, e-mail) · tokeny GitHubu</text>
+        <text class="ts" x="24" y="300">privátní SSH klíče · klíč k podpisu přihlašovacích tokenů</text></g>
+    </svg>
+    <div class="sloupec">
+      <div class="seznam">
+        <div class="ne" data-k="2">v kódu a v gitu, <b>ani v historii</b> (smazání novým commitem nepomůže)</div>
+        <div class="ne" data-k="2">v chatu, v promptu AI, na snímku obrazovky</div>
+        <div class="ne" data-k="2">ve frontendu: co se pošle do prohlížeče, není tajné</div>
+        <div class="ano" data-k="3">soubor <code>.env</code> jen pro vlastníka, uvedený v <code>.gitignore</code></div>
+        <div class="ano" data-k="3">šifrované proměnné CI/CD (<b>GitHub Actions secrets</b>, GitLab CI variables)</div>
+        <div class="ano" data-k="3"><b>správce secretů</b> (secret manager): HashiCorp Vault, AWS Secrets Manager, Azure Key Vault</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= 23 · SECRETY: ŽIVOTNÍ CYKLUS ======================= -->
+<section class="slajd">
+  <h1>Secret má život <small>a jednou unikne</small></h1>
+  <div class="obsah">
+    <svg viewBox="0 0 480 340">
+      <circle cx="240" cy="170" r="120" fill="none" stroke="#e0e4ea" stroke-width="2"/>
+      <g data-k="1"><rect class="b-z" x="170" y="22" width="140" height="56" rx="12"/><text class="tc tb" x="240" y="46">vytvořit</text><text class="tc ts" x="240" y="66">jen nutná práva</text></g>
+      <g data-k="2"><rect class="b-m" x="330" y="142" width="140" height="56" rx="12"/><text class="tc tb" x="400" y="166">uložit</text><text class="tc ts" x="400" y="186">secret manager</text></g>
+      <g data-k="3"><rect class="b-o" x="170" y="262" width="140" height="56" rx="12"/><text class="tc tb" x="240" y="286">předat aplikaci</text><text class="tc ts" x="240" y="306">proměnná prostředí</text></g>
+      <g data-k="4"><rect class="b-s" x="10" y="142" width="140" height="56" rx="12"/><text class="tc tb" x="80" y="166">rotace</text><text class="tc ts" x="80" y="186">pravidelná výměna</text></g>
+      <path class="s-p" d="M312,60 C370,80 395,110 400,138" data-k="2"/>
+      <path class="s-p" d="M400,202 C395,240 360,270 314,285" data-k="3"/>
+      <path class="s-p" d="M166,285 C120,270 85,240 80,202" data-k="4"/>
+      <path class="s-p" d="M80,138 C85,100 120,70 166,55" data-k="4"/>
+    </svg>
+    <div class="sloupec">
+      <div class="seznam pozn">
+        <div data-k="1"><b>Princip nejmenších oprávnění</b> (least privilege): token jen na jedno repo, jen ke čtení, s expirací.</div>
+        <div data-k="3"><b>Každé prostředí svůj secret</b>: únik ze stagingu neotevře produkci.</div>
+      </div>
+      <div class="ramecek" data-k="5"><span class="nad">když unikne</span>
+        1. hned <b>zneplatnit</b> (revokace) a vydat nový · 2. zjistit, co se s ním dělo · 3. teprve pak uklidit git.
+        <span class="pozn">Smazat commit nestačí: kopie a historie zůstávají.</span></div>
+      <div class="pozn" data-k="5">GitHub umí uniklé klíče hledat sám (secret scanning) a push s klíčem zablokovat (push protection).</div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= 24 · MONITORING ======================= -->
+<section class="slajd">
+  <h1>Monitoring a alerting <small>dozvědět se to dřív než uživatelé</small></h1>
+  <div class="obsah jeden">
+    <svg viewBox="0 0 900 300">
+      <rect class="b-s" x="10" y="40" width="170" height="200" rx="14"/>
+      <text class="tc tb" x="95" y="70">server</text>
+      <text class="tc ts" x="95" y="100">procesor, paměť, disk</text><text class="tc ts" x="95" y="122">kontejnery</text><text class="tc ts" x="95" y="144">odpovídá web?</text><text class="tc ts" x="95" y="166">platí certifikát?</text>
+      <g data-k="1"><path class="s" d="M182,140 H236"/><text class="tc tm ts" x="209" y="130">metriky</text>
+        <rect class="b-o" x="240" y="100" width="160" height="80" rx="12"/><text class="tc tb" x="320" y="133">sběr metrik</text><text class="tc ts" x="320" y="155">Prometheus</text></g>
+      <g data-k="2"><path class="s" d="M402,120 C440,120 440,70 476,70"/>
+        <rect class="b-m" x="480" y="35" width="180" height="70" rx="12"/><text class="tc tb" x="570" y="65">vizualizace</text><text class="tc ts" x="570" y="86">dashboardy · Grafana</text>
+        <polyline points="690,85 712,70 734,78 756,52 778,60 800,40 822,48 844,30" fill="none" stroke="#1f7ad8" stroke-width="3"/></g>
+      <g data-k="3"><path class="s" d="M402,160 C440,160 440,215 476,215"/>
+        <rect class="b-c" x="480" y="180" width="180" height="70" rx="12"/><text class="tc tb" x="570" y="208">alerting</text><text class="tc ts" x="570" y="229">Alertmanager</text><text class="tc ts" x="570" y="272">pravidlo: „disk nad 90 %“</text>
+        <path class="s-c" d="M662,215 H716"/>
+        <rect x="720" y="160" width="70" height="115" rx="12" fill="#fff" stroke="#14181f" stroke-width="2.5"/>
+        <rect x="728" y="185" width="54" height="40" rx="5" fill="#fff1f1" stroke="#d81f1f"/>
+        <text class="tc tb tcer" x="755" y="210" style="font-size:11px;">ALERT</text>
+        <text class="ts" x="802" y="215">mobil</text></g>
+    </svg>
+  </div>
+  <div class="ramecek" data-k="3" style="align-self:center;"><span class="nad">a logy</span>
+    Metriky řeknou, <b>že</b> je problém. Logy řeknou, <b>co</b> se stalo: záznam každého požadavku a chyby,
+    třeba <code>10:02 POST /api/rezervace → 500</code> i s chybovou hláškou.</div>
+  <p class="jen-cteni">Typické nastavení: Prometheus sbírá metriky serveru a kontejnerů, sondy
+  zkoušejí veřejné adresy a platnost certifikátů, Grafana kreslí grafy a Alertmanager při
+  problému pošle upozornění na mobil. Bez monitoringu se o výpadku dozvíte od naštvaného
+  uživatele.</p>
+</section>
+
+<!-- ======================= 25 · ZÁLOHY ======================= -->
+<section class="slajd">
+  <h1>Zálohy: pravidlo 3-2-1 <small>disk jednou umře</small></h1>
+  <div class="obsah">
+    <svg viewBox="0 0 480 300">
+      <g data-k="1"><rect class="b-z" x="10" y="30" width="140" height="150" rx="14"/>
+        <text class="tc" x="80" y="95" style="font-size:52px; font-weight:700; fill:#0a7d38;">3</text>
+        <text class="tc tb" x="80" y="135">kopie dat</text><text class="tc ts" x="80" y="157">originál + 2 zálohy</text></g>
+      <g data-k="2"><rect class="b-m" x="170" y="30" width="140" height="150" rx="14"/>
+        <text class="tc" x="240" y="95" style="font-size:52px; font-weight:700; fill:#1f7ad8;">2</text>
+        <text class="tc tb" x="240" y="135">různá média</text><text class="tc ts" x="240" y="157">ne dva disky v jednom PC</text></g>
+      <g data-k="3"><rect class="b-c" x="330" y="30" width="140" height="150" rx="14"/>
+        <text class="tc" x="400" y="95" style="font-size:52px; font-weight:700; fill:#d81f1f;">1</text>
+        <text class="tc tb" x="400" y="135">mimo</text><text class="tc ts" x="400" y="157">jiné místo, jiný účet</text></g>
+      <g data-k="4"><rect class="b" x="10" y="210" width="460" height="70" rx="12"/>
+        <text class="tc tb" x="240" y="240">Záloha, kterou jsi nezkusil obnovit,</text><text class="tc tb tcer" x="240" y="264">není záloha.</text></g>
+    </svg>
+    <div class="sloupec">
+      <div class="veta">Co zálohovat?</div>
+      <div class="seznam pozn">
+        <div class="ano" data-k="4"><b>databázi</b> (export, ne kopii souborů za běhu)</div>
+        <div class="ano" data-k="4">soubory, které nahráli uživatelé</div>
+        <div class="ano" data-k="4">konfiguraci a secrety (šifrovaně)</div>
+        <div class="ne" data-k="5">co jde znovu postavit z gitu a z imagů</div>
+      </div>
+      <div class="pozn" data-k="5">Záloha na stejném serveru nechrání před smazaným účtem, požárem ani ransomwarem.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= 26 · KDE TO PROVOZOVAT ======================= -->
+<section class="slajd">
+  <h1>Kde to provozovat (hosting) <small>kontrola × pohodlí</small></h1>
+  <div class="obsah jeden">
+    <svg viewBox="0 0 900 300">
+      <line x1="40" y1="250" x2="860" y2="250" stroke="#8b93a7" stroke-width="2" marker-end="url(#sipka-s)"/>
+      <text class="ts" x="40" y="280">víc kontroly, víc starostí</text><text class="ts" x="860" y="280" style="text-anchor:end;">míň starostí, míň kontroly</text>
+      <g data-k="1"><rect class="b-o" x="40" y="40" width="250" height="180" rx="14"/>
+        <text class="tc tv tora" x="165" y="78">VPS</text><text class="tc ts" x="165" y="100">Hetzner, OVHcloud, DigitalOcean…</text>
+        <text class="tc" x="165" y="140">celý server pro tebe</text><text class="tc" x="165" y="164">stálá měsíční cena</text><text class="tc ts" x="165" y="192">aktualizace a zálohy řešíš sám</text></g>
+      <g data-k="2"><rect class="b-m" x="325" y="40" width="250" height="180" rx="14"/>
+        <text class="tc tv tmod" x="450" y="78">cloud (IaaS)</text><text class="tc ts" x="450" y="100">AWS, Azure, Google Cloud</text>
+        <text class="tc" x="450" y="140">stavebnice služeb</text><text class="tc" x="450" y="164">roste se zátěží</text><text class="tc ts" x="450" y="192">platíš za použití, složité ceníky</text></g>
+      <g data-k="3"><rect class="b-z" x="610" y="40" width="250" height="180" rx="14"/>
+        <text class="tc tv tzel" x="735" y="78">PaaS</text><text class="tc ts" x="735" y="100">Vercel, Render, Fly.io…</text>
+        <text class="tc" x="735" y="140">push → běží</text><text class="tc" x="735" y="164">server neřešíš</text><text class="tc ts" x="735" y="192">cena roste s provozem</text></g>
+    </svg>
+  </div>
+  <p class="jen-cteni">Na školní projekt nebo startup často stačí VPS nebo PaaS. Cloud se
+  vyplatí, když potřebujete škálovat nebo jeho specializované služby. Ceny i nabídky se mění,
+  při volbě rozhoduje hlavně to, kdo se o provoz bude starat.</p>
+</section>
+
+<!-- ======================= 27 · AGENT ======================= -->
+<section class="slajd">
+  <h1>Kde je v tom agent? <small>píše kód uprostřed, architekt staví mantinely</small></h1>
+  <div class="obsah">
+    <svg viewBox="0 0 480 360">
+      <g data-k="5"><circle cx="240" cy="180" r="170" fill="#f4f5f7" stroke="#14181f" stroke-width="2"/>
+        <text class="tc tb" x="240" y="36">architekt</text></g>
+      <g data-k="4"><circle cx="240" cy="190" r="135" fill="#fff4df" stroke="#f0a030" stroke-width="2"/>
+        <text class="tc tb tora" x="240" y="78">review člověkem</text></g>
+      <g data-k="3"><circle cx="240" cy="200" r="102" fill="#e6f4ea" stroke="#0a7d38" stroke-width="2"/>
+        <text class="tc tb tzel" x="240" y="122">testy a CI</text></g>
+      <g data-k="2"><circle cx="240" cy="210" r="72" fill="#e8f1fc" stroke="#1f7ad8" stroke-width="2"/>
+        <text class="tc tb tmod" x="240" y="166">sandbox, práva</text></g>
+      <g data-k="1"><circle cx="240" cy="222" r="45" fill="#fff" stroke="#d81f1f" stroke-width="2.5"/>
+        <text class="tc tb" x="240" y="218">agent</text><text class="tc ts" x="240" y="236">píše kód</text></g>
+    </svg>
+    <div class="sloupec">
+      <div class="seznam pozn">
+        <div data-k="1"><b>CLAUDE.md / AGENTS.md</b>: trvalá pravidla projektu (kde co je, co nesmí, jak testovat)</div>
+        <div data-k="2"><b>sandbox</b>: kam smí zapisovat a kam posílat data</div>
+        <div data-k="3"><b>testy a CI</b>: změna neprojde, dokud nefunguje</div>
+        <div data-k="4"><b>review</b>: člověk čte diff a rozhoduje</div>
+      </div>
+      <div class="ramecek" data-k="5"><span class="nad">pointa</span>
+        Agent napíše kód rychleji než člověk. Rozhodnutí o architektuře, hranice a každé „tohle ne“ ale zůstávají na člověku.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= 28 · ZÁVĚR ======================= -->
+<section class="slajd">
+  <h1>Co si odnést <small>architekt v době agentů</small></h1>
+  <div class="obsah jeden">
+    <div class="sloupec" style="max-width:40em; align-self:center;">
+      <div class="veta" data-k="1">1. Aplikace = <b>frontend + backend + databáze</b>, spojené přes <b>API</b>. Kontrola patří na backend a vstupu se nikdy nevěří.</div>
+      <div class="veta" data-k="2">2. Požadavek jde přes <b>DNS, HTTPS, proxy a přihlášení</b>. Každá vrstva má jednu práci.</div>
+      <div class="veta" data-k="3">3. Změna jde přes <b>větev, pull request, testy a CI/CD</b>. Do produkce nic bez kontroly.</div>
+      <div class="veta" data-k="4">4. <b>Secrety mimo git</b>, nejmenší práva, a když uniknou, nejdřív zneplatnit.</div>
+      <div class="veta" data-k="5">5. Kód napíše agent. <b>Architekturu, hranice a odpovědnost</b> neodpracuje nikdo za vás.</div>
+    </div>
+  </div>
+</section>
+
+</div>
+<script>
+/* --- ../../spolecne/krokovani.js --- */
+/* ============================================================
+   KROKOVACÍ MOTOR — společný pro všechna témata
+   ============================================================
+   Co dělá:
+     · postupné odkrývání ([data-k]) a krácení ([data-skrt])
+     · dva režimy nad jedním obsahem: slajdy ↔ čtení
+     · odkaz na konkrétní místo (#s4-k2 ve slajdech, #s4 ve čtení)
+     · vkládá lištu, tečky, podpis a logo (témata to neopakují)
+     · zmenší písmo slajdu, který se nevejde na výšku obrazovky
+     · anonymní počítadlo návštěv (jen z http/https)
+
+   Co potřebuje od tématu:
+     <body data-zpet="" data-tema="perceptron">   … název pro počítadlo
+     <div id="jeviste"> <section class="slajd">…</section> … </div>
+     <img data-logo alt="…">         … doplní se cesta k logu
+     <body data-zpet="">             … skrýt odkaz zpět (nebo vlastní cíl)
+
+   Načítat klasicky na konci <body>, BEZ defer (kvůli currentScript).
+   ============================================================ */
+"use strict";
+(() => {
+
+const SAM = document.currentScript
+         || [...document.querySelectorAll("script[src]")].find(s => /krokovani\.js/.test(s.src));
+const ZAKLAD = new URL(".", location.href);                       // …/spolecne/
+const LOGO = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHhtbG5zOnhsaW5rPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5L3hsaW5rIiB4bWxuczppbmtzY2FwZT0iaHR0cDovL3d3dy5pbmtzY2FwZS5vcmcvbmFtZXNwYWNlcy9pbmtzY2FwZSIgdmVyc2lvbj0iMS4xIiB3aWR0aD0iNTA5LjAwNiIgaGVpZ2h0PSIxOTEuNjg2IiB2aWV3Qm94PSIwIDAgNTA5LjAwNiAxOTEuNjg2Ij4KPHBhdGggdHJhbnNmb3JtPSJtYXRyaXgoMSwwLDAsLTEsMCwxOTEuNjg2KSIgZD0iTS4wMTQ5OTkgLjYyMTA5SDE5MS4wNjZWMTkxLjY4NjFILjAxNDk5OVoiIGZpbGw9IiMxZDVlYWMiLz4KPHBhdGggdHJhbnNmb3JtPSJtYXRyaXgoMSwwLDAsLTEsMzEuMTksODQuMDI5MDEpIiBkPSJNMCAwQzEuNDU1LS43OTMgMy4xNzUtMS4zMjMgNS4xNTktMS43Mkw2Ljg3OS05LjY1OC0xLjA1OS00My43OTQtNC42MzEtNDYuMzA3LTE0LjU1NC04OC45MS0yMi42MjUtOTUuMTI4IDAgMFpNNi42MTUtLjEzMkMtLjc5NSAwLTYuNzQ5IDUuODIyLTYuNzQ5IDEzLjA5OC02Ljc0OSAyMC45MDUtLjY2MiAyNi40NjEgNy4wMTIgMjYuNDYxIDEwLjU4NCAyNi40NjEgMTMuNzU5IDI0Ljg3NCAxNS44NzYgMjIuMjI4IDEyLjgzMyAyMi42MjUgOS45MjIgMjAuNTA4IDguOTk2IDE4LjEyNiA4LjIwMiAxOC4zOTEgNy41NDEgMTguMzkxIDcuMDEyIDE4LjM5MSAzLjk2OCAxOC4zOTEgMS41ODcgMTYuMDA5IDEuNTg3IDEzLjA5OCAxLjU4NyAxMC4xODggMy45NjggNy42NzQgNy4wMTIgNy42NzQgMTAuMDU1IDcuNjc0IDExLjkwNiAxMC4wNTYgMTEuOTA2IDEzLjA5OCAxMS45MDYgMTMuMjMxIDExLjkwNiAxMy40OTYgMTEuOTA2IDEzLjYyOCAxMi4wMzkgMTMuNzYgMTIuMzA0IDEzLjc2IDEyLjcwMSAxMy43NiAxMy4yMyAxMy43NiAxMy43NTkgMTMuNDk2IDEzLjc1OSAxMi41NjkgMTMuNzU5IDExLjUxMSAxMy4zNjIgOS41MjYgMTMuMzYyIDcuNTQyIDEzLjM2MiA1LjY4OSAxMy43NTkgNC4zNjcgMTQuMjg5IDMuMDQzTDE4Ljc4Ny0xNS43NDRDMTguMTI2LTE2LjI3NCAxNy40NjMtMTYuOTM1IDE2LjkzNS0xNy43MjkgMTQuNDItMTguMjU3IDEyLjMwNC0xOS44NDUgMTEuMzc4LTIyLjA5NEw2LjYxNS0uMTMyWk0zNC4yNjctMTIuNTY5QzMwLjQzLTEyLjU2OSAyOC4wNDgtMTIuODM0IDI1LjQwMy0xMi44MzQgMjEuMy0xMi44MzQgMTguMjU3LTExLjExMyAxNy4zMzItNy44MDYgMTguOTE5LTcuODA2IDIwLjExLTYuNDgzIDIwLjExLTQuODk1IDIwLjExLTEuNzIgMTUuMjE1IDEuNDU2IDE1LjIxNSA3LjU0MiAxNS4yMTUgOS41MjYgMTUuNDc5IDExLjM3OSAxNS40NzkgMTIuODM0IDE1LjQ3OSAxNC40MjEgMTQuMTU2IDE1LjQ4IDEyLjcwMSAxNS40OCAxMS41MSAxNS40OCAxMC40NTIgMTQuOTUxIDkuOTIyIDE0LjQyMSA5LjY1OCAxOC4xMjYgMTIuNzAxIDIwLjkwNSAxNi41MzggMjAuNjQgMTcuMDY2IDIxLjgzMSAxOS4wNTIgMjMuMjg2IDIxLjMgMjMuMjg2IDIyLjg4OCAyMy4yODYgMjMuNjgzIDIyLjg4OSAyNC40NzYgMjIuMzYgMjUuMTM3IDIyLjYyNSAyNS45MzEgMjIuNzU3IDI2Ljk5IDIyLjc1NyAzMC4wMzMgMjIuNzU3IDMzLjM0MSAyMC4yNDMgMzMuMzQxIDE2LjQwNiAzMy4zNDEgMTIuODM0IDMxLjIyNCAxMS4xMTQgMjkuMTA3IDkuNjU5IDI4LjA0OCA4Ljg2NCAyNy43ODQgOC4wNzEgMjcuOTE3IDYuODggMjguMDQ4IDUuNDI1IDI4Ljg0MSAyLjkxMSAyOS4yNCAxLjU4OCAyOS42MzYgLjM5NyAzMC41NjItLjEzMiAzMi4wMTggMCAzOS4yOTQgLjUzIDQ5Ljc0NiAxLjMyMyA1Ni4wOTcgMS41ODggNjIuMDUxIDEuODUzIDY2LjI4NSAxLjk4NSA3MS4xNzkgMi4yNSA2MS45MTggMCA1Ni42MjYtNi4yMTggNTUuMTctMTUuMDgzTDUwLjkzNy0xNy4zMzJDNTAuMDEtMTMuNzU5IDQ1LjI0OS0xMi41NjkgMzQuMjY3LTEyLjU2OVpNMjguMzEzLTQ4LjQyM0MyOS45LTQ4LjAyNyAzMC42OTQtNDYuODM2IDMwLjY5NC00NS43NzcgMzAuNjk0LTQ0LjE5IDI5Ljc2OC00My4xMzIgMjguNTc3LTQyLjMzOCAyNi41OTMtNDEuMTQ3IDI0LjQ3Ni00MC4wODggMjIuNjI0LTM4LjUwMSAyMC42MzktMzYuNzggMTkuNDQ5LTM1LjMyNiAxOC4yNTctMzMuNzM3IDE3LjMzMi0zMi42NzkgMTYuNTM4LTMyLjI4MiAxNS4zNDctMzIuMjgyIDEzLjg5Mi0zMi4yODIgMTIuODMzLTMzLjM0IDEyLjgzMy0zNC41MzEgMTIuODMzLTM1LjE5MyAxMi45NjUtMzUuNzIyIDEzLjIzLTM2LjEyIDExLjI0Ni0zNS40NTggMTAuMDU1LTMzLjM0IDEwLjA1NS0zMS4wOTEgMTAuMDU1LTI4Ljk3NSAxMS4zNzgtMjcuMzg3IDEyLjcwMS0yNi41OTMgMTIuNTY5LTI2LjE5NyAxMi40MzYtMjUuNjY3IDEyLjQzNi0yNS4wMDUgMTIuNDM2LTIyLjIyNyAxNC42ODYtMTkuNTgxIDE4LjI1Ny0xOS4zMTYgMTguOTE5LTE3LjQ2NCAyMC45MDMtMTYuMDA4IDIzLjU1LTE2LjAwOCAyNi43MjUtMTYuMDA4IDMwLjAzMy0xOC4zOSAzMC4wMzMtMjIuNjI1IDMwLjAzMy0yNC43NDEgMjkuNTA0LTI1LjI3IDI5LjUwNC0yNi44NTggMjkuNTA0LTI3Ljc4NSAyOS43NjgtMjguNTc4IDMxLjA5MS0yOS45IDMyLjY3OS0zMS40ODkgMzMuNDczLTMyLjQxNSAzNC4zOTgtMzIuNDE1IDM1LjMyNS0zMi40MTUgMzUuODU0LTMyLjAxOCAzNi45MTItMzEuMjI0IDQyLjg2Ni0yNi4xOTcgNDguMDI2LTIwLjkwNCA1NS4xNy0xNy4wNjcgNTUuMzAzLTIzLjI4NiA1Ny42ODQtMjguMzEzIDYyLjg0NC0zMi4xNUw1OC4zNDctMzUuNTg5QzU3LjU1My0zNC43OTYgNTYuNzU4LTM0LjUzMSA1NS43LTM0LjUzMSA1My45OC0zNC41MzEgNTIuMjYtMzUuMTkzIDQ5LjYxNC0zNi45MTMgNDYuNTcxLTM4Ljg5OCA0MS41NDMtNDQuMDU3IDM3Ljk3MS00Ny40OTggMzUuOTg3LTQ5LjQ4MiAzMy44Ny01MC41NDEgMzEuODg1LTUwLjU0MSAzMC4yOTctNTAuNTQxIDI4Ljk3NC00OS44NzkgMjguMzEzLTQ4LjQyM1pNMTcuMDY2LTI0LjA4QzE1LjM0Ny0yNC4wOCAxNC4xNTYtMjUuMDA1IDEzLjg5Mi0yNi4wNjQgMTQuNDItMjUuOTMxIDE1LjA4My0yNS43OTkgMTUuODc2LTI1Ljc5OSAxNy44Ni0yNS43OTkgMTkuNTgtMjYuNzI1IDIwLjM3NC0yOC4zMTMgMjAuNzcyLTI1Ljc5OSAxOS4zMTYtMjQuMDggMTcuMDY2LTI0LjA4Wk0yOS41MDQtODguOTEgMTkuNTgtNDYuMzA3IDE2LjAwOS00My43OTQgMTQuMjg5LTM1LjU4OUMxNC4wMjMtMzQuNTMxIDE0LjU1My0zNC4wMDMgMTUuMzQ3LTM0LjAwMyAxNS44NzYtMzQuMDAzIDE2LjI3My0zNC4yNjggMTYuODAyLTM0Ljc5NiAxOC41MjItMzYuNzggMTkuNTgtMzcuOTcxIDIxLjQzMy0zOS41NTkgMjIuNDkxLTQwLjQ4NiAyMy44MTQtNDEuMjc5IDI1LjEzNy00MS45NDJMMzMuMzQxLTc3LjUzMUMzMi4wMTgtNzguNzIxIDMxLjA5MS04MC41NzQgMzEuMDkxLTgyLjU1OCAzMS4wOTEtODQuMDE0IDMxLjQ4OC04NS4zMzcgMzIuMTUtODYuNTI4IDMxLjg4NS04Ny4xODkgMzEuNzUzLTg3Ljg1MSAzMS43NTMtODguNjQ0IDMxLjc1My04OS40MzggMzEuODg1LTkwLjIzMiAzMi4yODItOTEuMDI2TDI5LjUwNC04OC45MVpNMjMuMDIgMTYuOTM1QzIzLjAyIDE5LjE4NCAyMS4xNjkgMjAuNjQgMTkuNDQ5IDIwLjY0IDE4LjY1NCAyMC42NCAxOC4xMjYgMjAuMzc1IDE3LjcyOSAyMC4yNDMgMTkuOTc3IDE5LjMxNyAyMS41NjYgMTcuMzMyIDIxLjQzMyAxMy42MjggMjIuNjI0IDE0LjQyMSAyMy4wMiAxNS43NDUgMjMuMDIgMTYuOTM1Wk0yNS4xMzctMjIuMDk0QzI1LjEzNy0yMC4zNzUgMjMuNjgzLTE4Ljc4OCAyMS44My0xOC43ODggMjAuNzcyLTE4Ljc4OCAyMC4xMS0xOS4xODQgMTkuNzEzLTE5LjQ0OSAyMi4yMjYtMTkuOTc4IDI0LjIxMS0yMi4wOTQgMjQuMzQ0LTI0Ljc0MSAyNC43NC0yNC4wOCAyNS4xMzctMjMuNDE3IDI1LjEzNy0yMi4wOTRaTTI5LjM3MSAxNy43MjlDMjkuMzcxIDE5LjcxNCAyNy42NTEgMjEuMTY5IDI1LjY2NyAyMS4xNjkgMjYuNDYgMjAuNTA4IDI3LjI1NCAxOC45MiAyNy4yNTQgMTcuMiAyNy4yNTQgMTYuNDA2IDI3LjEyMiAxNS4zNDggMjYuNTkzIDE0LjE1NyAyOC4xODEgMTQuNjg2IDI5LjM3MSAxNS44NzcgMjkuMzcxIDE3LjcyOVpNMzMuNjA1LTg4LjY0NEMzMy42MDUtODcuNzE4IDMzLjczNy04Ny4xODkgMzQuMTM0LTg2LjI2MyAzMy40NzMtODUuNDcgMzIuOTQ0LTg0LjE0NSAzMi45NDQtODIuNTU4IDMyLjk0NC04MC45NyAzMy43MzctNzkuMjUxIDM1LjQ1OC03OC4xOTMgMzQuOTI4LTc0LjIyMyAzOC4xMDQtNzEuNTc4IDQxLjY3NS03MS41NzggNDUuNjQ1LTcxLjU3OCA0Ny42MjktNzQuMzU2IDQ4LjI5LTc3LjEzMyA0OC44Mi03OS4xMTggNDkuNjE0LTc5Ljc4IDUwLjU0LTc5LjkxMiA1Mi4yNi04MC4xNzcgNTUuMDM5LTc5LjkxMiA1Ni4wOTctNzkuNjQ3IDU3LjI4OC03OS4zODMgNTcuODE3LTc4LjcyMSA1Ny44MTctNzYuNzM3IDU3Ljk1LTYyLjg0NSA1Ni4yMjktNTMuOTgxIDU2LjIyOS00OC45NTQgNTYuMjI5LTQzLjUyOSA1OS4yNzMtNDEuMTQ3IDYyLjQ0OC00MC4wODggNjYuNjgxLTM4LjYzMyA3NS4wMTYtMzcuNDQyIDc5LjExOS0zNy41NzQgODAuOTctMzcuNTc0IDgxLjg5Ni0zOC43NjQgODIuNjktMzkuOTU3IDg0LjE0Ni00Mi4yMDUgODUuMzM2LTQ0LjU4NiA4Ni43OTItNDcuNjMgODUuNzMzLTQ4LjE2IDg1LjIwNC00OS4wODUgODUuMjA0LTUwLjQwOSA4NS4yMDQtNTIuMjYgODYuMjYzLTUzLjg0OCA4Ny43MTgtNTQuNjQzTDcyLjIzOC01NS4wNEM3Mi4xMDUtNTUuOTY0IDcyLjEwNS01Ni44OTEgNzIuMTA1LTU3LjY4NSA3Mi4xMDUtNTkuNDA1IDczLjI5Ni02MC41OTUgNzQuODg1LTYwLjU5NSA3Ni4wNzUtNjAuNTk1IDc3LjEzMy02MC4xOTkgNzguMDYtNTkuNDA1IDc4LjU4OS02NC44MyA3NS4yODItNjYuNTQ5IDcxLjg0MS02Ni42ODIgNzEuOTc0LTcxLjU3OCA3Mi4yMzgtNzUuMTUgNzIuMjM4LTg0LjAxNCA3Mi4yMzgtOTAuMzY1IDY5LjA2My05NC4yMDIgNjQuNTY0LTk0LjIwMiA2NC44MjktOTMuOTM3IDY0Ljk2MS05My41NDEgNjQuOTYxLTkzLjE0NCA2NC45NjEtOTAuNjI5IDYyLjE4NC04OS40MzggNjAuMTk4LTg5LjQzOCA1Ni4yMjktODkuNDM4IDU0LjExMy05Mi42MTMgNDkuNzQ2LTkyLjYxMyA0NS45MDktOTIuNjEzIDQ0LjMyMi04OS40MzggNDEuNDExLTg5LjQzOCAzOS41NTktODkuNDM4IDM4LjIzNS05MC42MjkgMzguMjM1LTkyLjIxNiAzOC4yMzUtOTMuMDEgMzguNTAxLTkzLjY3MiAzOS4wMjktOTQuMzM0IDM2LjUxNi05NC4zMzQgMzMuNjA1LTkxLjk1MiAzMy42MDUtODguNjQ0Wk0zOC43NjUtODEuNTAxQzM2LjI1MS04MS41MDEgMzQuOTI4LTgzLjQ4NSAzNS4xOTItODUuMDczIDM1LjcyMi04NC40MTEgMzYuNzgxLTgzLjQ4NSAzOC44OTctODMuNDg1IDQwLjYxOC04My40ODUgNDEuOTQxLTg0LjI3OSA0Mi43MzQtODUuMjA1IDQyLjczNC04My4zNTIgNDEuNDExLTgxLjUwMSAzOC43NjUtODEuNTAxWk0zOS45NTUtNzUuNDE0QzM3LjgzOC03NS40MTQgMzYuNzgxLTc2LjYwNSAzNi42NDgtNzcuNjY0IDM3LjE3OC03Ny4zOTkgMzcuOTcxLTc3LjEzMyAzOS4xNjItNzcuMTMzIDQxLjI3OS03Ny4xMzMgNDIuOTk5LTc4LjMyNSA0My41MjgtNzkuNTE1IDQzLjc5My03Ny4zOTkgNDIuNDY5LTc1LjQxNCAzOS45NTUtNzUuNDE0Wk01Ny4xNTYtMTcuMkM1Ny4xNTYtOC40NjcgNjMuNzcxLS42NjEgNzMuOTU4IDEuNzIgNzcuNzk1IDIuNjQ2IDgxLjEwMyAzLjE3NSA4NS42MDEgNC4zNjcgOTQuMDY4IDYuNjE2IDk2LjcxNSAxMC4zMiA5Ni43MTUgMTUuMjE1IDk2LjcxNSAxNi41MzggOTYuNDUxIDE3LjU5NyA5NS43ODggMTguNjU1IDk1LjkyMSAxNy44NjEgOTUuOTIxIDE3LjIgOTUuOTIxIDE2LjQwNiA5NS45MjEgMTEuMTE0IDkxLjAyNiA2LjM1MSA4My44ODEgNS42ODkgODAuMDQ1IDUuNDI1IDc1Ljk0MiA0Ljg5NiA3MS45NzQgNC40OTggNzEuMDQ4IDQuMzY3IDcwLjY1MSA0Ljc2MyA3MC42NTEgNS41NTdMNzAuNTE4IDExLjkwOEM3MC41MTggMTIuMTcyIDcwLjY1MSAxMi40MzcgNzEuMDQ4IDEyLjQzNyA3MS4zMTIgMTIuNDM3IDcxLjQ0NSAxMi4zMDUgNzEuNTc3IDEyLjA0MSA3Mi4zNzEgMTAuODQ5IDczLjk1OCA5LjY1OSA3Ni4yMDggOS42NTkgNzguMDYgOS42NTkgNzkuMTE5IDEwLjcxNyA3OS4xMTkgMTEuOTA4IDc5LjExOSAxMy4yMzEgNzcuOTI3IDE0LjQyMSA3NS41NDYgMTQuNDIxIDcwLjM4NiAxNC40MjEgNjcuNzQgMTAuODQ5IDYyLjA1MSAxMC44NDkgNTUuODMyIDEwLjg0OSA1My43MTYgMTMuODkzIDUzLjcxNiAxNi44MDMgNTMuNzE2IDE5LjE4NCA1NS4wMzkgMjAuNjQgNTYuNzU4IDIxLjQzNCA1Ni4yMjkgMjAuNzcyIDU2LjA5NyAyMC4yNDMgNTYuMDk3IDE5LjMxNyA1Ni4wOTcgMTcuMzMyIDU4LjQ3OCAxNS43NDUgNjIuNzEyIDE1Ljc0NSA2Ni42ODEgMTUuNzQ1IDY5LjE5NSAxNi42NzEgNzIuMjM4IDE2LjY3MSA3Ni4yMDggMTYuNjcxIDc4LjU4OSAxNS4zNDggNzkuNjQ3IDEzLjg5MyA3OS41MTUgMTYuOTM1IDc3LjI2NiAxOS41ODEgNzQuMzU1IDE5LjU4MSA3Mi4zNzEgMTkuNTgxIDcxLjU3NyAxOC4zOTEgNzEuMzEyIDE3Ljg2MSA3MS4xNzkgMTcuNDY1IDcwLjkxNSAxNy4zMzIgNzAuNjUxIDE3LjMzMiA3MC4zODYgMTcuMzMyIDcwLjEyMiAxNy40NjUgNzAuMTIyIDE3LjcyOUw2OS40NiAyNC4zNDRDNjkuMzI4IDI1LjEzOSA2OS43MjUgMjUuNTM1IDcwLjc4MyAyNS42NjdMNzcuNTMgMjYuMTk3Qzc4LjcyMiAyMi44ODkgNzkuNTE1IDIxLjAzNyA4MS4yMzUgMjEuMDM3IDgyLjE2MSAyMS4wMzcgODIuNTU5IDIyLjA5NSA4Mi41NTkgMjMuMDIxIDg0LjAxMyAyMy40MTggODUuNDY5IDIzLjQxOCA4Ni45MjQgMjMuMjg2IDg1LjIwNCAyNC40NzcgNzkuNTE1IDIzLjgxNSA3Ny43OTUgMjYuMTk3IDgwLjU3MyAyNi4zMjkgODIuNjkgMjYuNDYxIDg0LjkzOSAyNi40NjEgODcuMTg5IDI2LjQ2MSA4OS4xNzMgMjYuNDYxIDkxLjAyNiAyNi4xOTcgOTMuMTQzIDI1LjkzMiA5NS4yNiAyNC43NDIgOTUuMjYgMjIuNDkyIDk1LjI2IDIxLjAzNyA5NC40NjUgMTkuOTc5IDkzLjAxIDE5Ljk3OSA5Mi40ODEgMTkuOTc5IDkyLjA4NCAyMC4xMSA5MS41NTUgMjAuNTA4IDkxLjY4NyAxOS40NDkgOTIuNzQ2IDE4Ljc4OCA5My44MDQgMTguNzg4IDk1LjUyNCAxOC43ODggOTYuNzE1IDE5Ljg0NiA5Ni43MTUgMjIuMDk1IDk2LjcxNSAyMy4yODYgOTYuNDUxIDI0LjYwOSA5NS41MjQgMjUuNjY3IDk4LjMwMiAyMy40MTggMTAwLjAyMiAxOS40NDkgMTAwLjAyMiAxNC44MTggMTAwLjAyMiA2Ljc0OCA5Ny4xMTEgMi41MTQgODguMTE0LS42NjEgODMuNDg0LTIuMjQ5IDc5Ljc3OS0zLjMwNyA3NS4xNDktNS4wMjcgNjcuNjA4LTcuODA2IDYzLjExLTEyLjk2NSA2My4xMS0yMC4yNDMgNjMuMTEtMjUuMjcgNjUuNjI0LTMwLjk1OSA3MC45MTUtMzMuNjA1IDYyLjg0NC0zMi41NDYgNTcuMTU2LTI1LjI3IDU3LjE1Ni0xNy4yWk02NS4wOTQtMjAuNjM5QzY1LjA5NC0xMy40OTUgNjkuMDYzLTkuMjYxIDc2LjczNi02LjM1MSA4MC45Ny00Ljc2MyA4NS4wNzItMy41NzIgODguOTA5LTIuMzgxIDk4LjMwMiAuOTI2IDEwMS42MSA1LjgyMiAxMDEuNjEgMTQuNTU0IDEwMS42MSAxOC4yNTggMTAwLjU1MiAyMS44MzEgOTguODMxIDIzLjk0NyAxMDEuNzQyIDIxLjQzNCAxMDQuMTI0IDE3LjU5NyAxMDQuMTI0IDEwLjk4MSAxMDQuMTI0IDQuMTAyIDEwMi4xMzktMi45MTEgOTIuNjE0LTYuNDgzIDg4LjExNC04LjIwMyA4NS42MDEtOS4xMjggODAuODM4LTExLjExMyA3My40MjktMTQuMjg5IDcxLjA0OC0xOC41MjIgNzEuMDQ4LTI0LjIxMiA3MS4wNDgtMjkuNjM3IDczLjk1OC0zMi42NzkgNzYuMjA4LTM0LjUzMSA3MC43ODMtMzMuNjA1IDY1LjA5NC0yOC4wNDggNjUuMDk0LTIwLjYzOVpNNzMuMDMyLTI0LjM0NEM3My4wMzItMTkuMDUyIDc1LjU0Ni0xNS40NzkgODIuMDI5LTEyLjQzNiA4Ni4xMy0xMC41ODQgODkuMTczLTkuOTIzIDkzLjkzNy03LjkzOCAxMDMuMzMtNC4yMzQgMTA1LjcxMiAyLjc3OCAxMDUuNzEyIDEwLjg0OSAxMDUuNzEyIDEzLjYyOCAxMDUuMzE1IDE2LjkzNSAxMDMuODU5IDE5LjcxNCAxMDUuODQ0IDE3LjMzMiAxMDguMjI2IDEzLjYyOCAxMDguMjI2IDYuMzUxIDEwOC4yMjYtMS4xOSAxMDUuNzEyLTguMjAzIDk3LjM3Ny0xMi4zMDQgOTMuNDA3LTE0LjE1NyA5MC43NjEtMTUuMjE1IDg2LjI2My0xNy4zMzIgODEuMTAzLTE5Ljk3OCA3OC4xOTItMjMuNjgyIDc4LjE5Mi0yOC4wNDggNzguMTkyLTMxLjQ4OSA3OS43NzktMzQuMTMzIDgxLjIzNS0zNS41ODkgNzYuMjA4LTM0LjEzMyA3My4wMzItMjkuMzcyIDczLjAzMi0yNC4zNDRaTTg1LjA3MiAyNy45MTdDODIuNDI2IDI3LjkxNyA3OS43NzkgMjcuNzg0IDc3LjAwMSAyNy41Mkw3My40MjkgMzQuNTMySDc5LjUxNUM3OS41MTUgMzIuOTQ0IDgwLjcwNiAzMS43NTMgODIuMTYxIDMxLjc1MyA4My42MTcgMzEuNzUzIDg0LjgwNyAzMi45NDQgODQuODA3IDM0LjUzMkg5MC4yMzFDOTAuMjMxIDMyLjgxMiA5MS4yOSAzMS43NTMgOTIuODc4IDMxLjc1MyA5NC4zMzMgMzEuNzUzIDk1LjUyNCAzMy4yMDkgOTUuNTI0IDM0LjUzMkgxMDEuNjFMOTcuNTA4IDI3LjI1NUM5NC4yMDEgMjcuNjUyIDg5Ljk2NyAyNy45MTcgODUuMDcyIDI3LjkxN1pNODAuMTc2LTI4LjE4MUM4MC4xNzYtMjQuNDc2IDgyLjY5LTIxLjQzMyA4Ny4xODktMTkuMDUyIDkwLjM2NC0xNy40NjQgOTMuMDEtMTYuNDA2IDk4LjMwMi0xMy43NTkgMTA2LjYzOC05LjY1OCAxMDkuODEzLTIuOTExIDEwOS44MTMgNi4yMTkgMTA5LjgxMyA4LjYgMTA5LjQxNiAxMC41ODQgMTA5LjAxOSAxMi45NjYgMTEwLjQ3NSAxMC4wNTYgMTExLjY2NSA2LjYxNiAxMTEuNjY1IDIuMjUgMTExLjY2NS02LjQ4MyAxMDguNjIyLTE0Ljk1MSA5OS44OTEtMTkuNDQ5IDk2LjE4NS0yMS4zMDEgOTQuMDY4LTIyLjQ5MiA5MS4yOS0yMy44MTUgODcuMDU3LTI1LjY2NyA4NS4wNzItMjguNTc4IDg1LjA3Mi0zMi4wMTggODUuMDcyLTM0LjY2NSA4NS43MzMtMzYuMTIgODYuMzk1LTM3LjMxIDgyLjU1OS0zNi4yNTEgODAuMTc2LTMyLjgxMiA4MC4xNzYtMjguMTgxWk04Ni45MjQtNTAuNjcyQzg2LjkyNC00OS4zNSA4Ny4zMjEtNDguNTU2IDg4LjkwOS00OC4yOTEgODcuMDU3LTQ0LjE5IDg1LjYwMS00MS41NDQgODQuNTQzLTM5LjgyNCA4NC4xNDYtMzkuMTYzIDg0LjU0My0zOC43NjQgODUuMDcyLTM4Ljc2NCA4NS44NjYtMzguNzY0IDg2LjUyNy0zOS4wMyA4Ny4wNTctMzkuODI0IDg3Ljk4My00MS4wMTQgODkuMTczLTQyLjg2NyA5MC4xLTQ0LjU4NiA5MS44Mi00Ny42MyA5Mi44NzgtNTAuNTQxIDkzLjAxLTU0Ljc3NEg5MS42ODdDODguOTA5LTU0Ljc3NCA4Ni45MjQtNTIuNzkxIDg2LjkyNC01MC42NzJaTTk2LjMxOC04OC42NDRDOTYuMzE4LTg3LjcxOCA5Ni40NTEtODcuMTg5IDk2Ljg0Ny04Ni4yNjMgOTYuMTg1LTg1LjQ3IDk1LjY1Ny04NC4xNDUgOTUuNjU3LTgyLjU1OCA5NS42NTctODAuOTcgOTYuNDUxLTc5LjI1MSA5OC4xNy03OC4xOTMgOTcuNjQxLTc0LjIyMyAxMDAuODE2LTcxLjU3OCAxMDQuMzg5LTcxLjU3OCAxMDguMzU4LTcxLjU3OCAxMTAuMzQyLTc0LjM1NiAxMTEuMDAzLTc3LjEzMyAxMTEuNTMzLTc5LjExOCAxMTIuMzI3LTc5Ljc4IDExMy4yNTMtNzkuOTEyIDExNC45NzMtODAuMTc3IDExNy43NTEtNzkuOTEyIDExOC44MS03OS42NDcgMTIwLjAwMS03OS4zODMgMTIwLjUzLTc4LjcyMSAxMjAuNTMtNzYuNzM3IDEyMC41My03My40MjkgMTE5LjYwNC02OS4wNjMgMTE4LjgxLTY1LjM1OSAxMTYuODI2LTY1LjYyMyAxMTEuOTMtNjUuODg4IDEwOC4yMjYtNjUuODg4IDEwMC4wMjItNjUuODg4IDk1LjM5Mi02Mi4xODMgOTQuNTk4LTU0LjExMiA5NC4zMzMtNTAuODA2IDkzLjY3MS00Ny42MyA5MS42ODctNDQuMDU3IDkwLjIzMS00MS4yNzkgODYuOTI0LTM3LjU3NCA4Ni45MjQtMzIuODEyIDg2LjkyNC0yOS4yNCA4OC4yNDctMjcuMTIzIDkyLjM0OC0yNS4xMzggOTUuMjYtMjMuODE1IDk4LjY5OS0yMi4yMjcgMTAxLjYxLTIwLjUwNyAxMDEuNDc4LTI1LjEzOCAxMDQuMjU2LTMxLjM1NiAxMDcuODI5LTM0LjAwMyAxMTEuNzk3LTM2LjkxMyAxMTUuNTAyLTM3LjcwOCAxMjAuOTI3LTM3LjcwOCAxMjcuMTQ0LTM3LjcwOCAxMzMuMDk5LTM1Ljg1NSAxMzYuMjc0LTMyLjE1IDEzNC40MjItMzMuMzQgMTMxLjkwOC0zNC4wMDMgMTI4LjczMi0zNC4wMDMgMTE4Ljk0Mi0zNC4wMDMgMTEyLjcyMy0yNi40NjIgMTEyLjcyMy0xOC4zOSAxMTIuNzIzLTEyLjU2OSAxMTUuODk5LTcuNDA5IDEyMS4xOTEtMy4wNDMgMTI1LjU1NyAuNTMgMTI5LjUyNyAyLjc3OCAxMzIuNTY5IDUuODIyIDEzNC41NTQgNy44MDcgMTM2LjI3NCAxMC4xODggMTM2LjI3NCAxMi45NjYgMTM2LjI3NCAxNi4yNzQgMTM0LjAyNSAxOS40NDkgMTMxLjY0NCAyMC4zNzUgMTMyLjk2NiAyMS45NjMgMTM1LjYxMiAyMy40MTggMTM3Ljk5NSAyMy40MTggMTQxLjk2MyAyMy40MTggMTQ1LjY2NyAyMC41MDggMTQ1LjY2NyAxNi42NzEgMTQ1LjY2NyAxMy43NiAxNDMuOTQ4IDExLjUxMSAxNDEuNjk5IDEwLjQ1MyAxNDEuODMxIDguMjA0IDE0MC4zNzYgNS4yOTIgMTM4LjY1NiAzLjQ0IDEzNS4zNDgtLjEzMiAxMjkuMjYyLTMuOTY5IDEyNS4yOTMtNy4xNDUgMTIxLjMyNC0xMC4zMiAxMTkuMjA2LTEzLjYyOCAxMTkuMjA2LTE4LjEyNiAxMTkuMjA2LTI0LjA4IDEyMy45Ny0yOC40NDUgMTMwLjA1NS0yOC40NDUgMTM1Ljc0NS0yOC40NDUgMTQwLjY0LTI0LjA4IDE0MC42NC0xNy45OTQgMTQwLjY0LTEyLjQzNiAxMzYuNjcxLTguMzM1IDEzMC41ODUtNS41NTZMMTM1LjYxMi0xLjk4NEMxNDEuMDM3LTUuMTYgMTQ2Ljk5LTkuNTI2IDE0Ni45OS0xOC45MTkgMTQ2Ljk5LTMxLjg4NSAxMzYuNTM5LTQzLjI2MyAxMTkuNjA0LTQzLjI2MyAxMTQuMzEyLTQzLjI2MyAxMTIuODU2LTQyLjYwMSAxMDkuNTQ5LTQxLjI3OSAxMTEuNjY1LTQzLjI2MyAxMTMuOTE1LTQ2LjE3NSAxMTQuMDQ2LTQ5Ljc0NyAxMTYuNjkzLTUwLjU0MSAxMTguNTQ2LTUwLjkzNyAxMjQuMjM0LTUwLjkzNyAxMjYuNzQ4LTUwLjkzNyAxMzAuMTg4LTUwLjU0MSAxMzIuOTY2LTQ5Ljc0NyAxMzQuOTUxLTQ5LjIxNyAxMzYuMTQyLTQ4LjQyMyAxMzYuODAzLTQ3LjQ5OCAxMzcuNDY1LTQ4LjU1NiAxMzcuODYyLTQ5Ljc0NyAxMzcuODYyLTUwLjgwNiAxMzcuODYyLTUzLjg0OCAxMzUuNjEyLTU2LjIzIDEzMy4yMzEtNTYuNzU4IDEzNC4xNTgtNjYuMTUzIDEzNC45NTEtNzUuNTQ2IDEzNC45NTEtODQuMDE0IDEzNC45NTEtOTAuMzY1IDEzMS43NzUtOTQuMjAyIDEyNy4yNzctOTQuMjAyIDEyNy41NDItOTMuOTM3IDEyNy42NzQtOTMuNTQxIDEyNy42NzQtOTMuMTQ0IDEyNy42NzQtOTAuNjI5IDEyNC44OTYtODkuNDM4IDEyMi45MTEtODkuNDM4IDExOC45NDItODkuNDM4IDExNi44MjYtOTIuNjEzIDExMi40NTktOTIuNjEzIDEwOC42MjItOTIuNjEzIDEwNy4wMzUtODkuNDM4IDEwNC4xMjQtODkuNDM4IDEwMi4yNzEtODkuNDM4IDEwMC45NDgtOTAuNjI5IDEwMC45NDgtOTIuMjE2IDEwMC45NDgtOTMuMDEgMTAxLjIxNC05My42NzIgMTAxLjc0Mi05NC4zMzQgOTkuMjI5LTk0LjMzNCA5Ni4zMTgtOTEuOTUyIDk2LjMxOC04OC42NDRaTTEwMS40NzgtODEuNTAxQzk4Ljk2NC04MS41MDEgOTcuNjQxLTgzLjQ4NSA5Ny45MDUtODUuMDczIDk4LjQzNS04NC40MTEgOTkuNDk0LTgzLjQ4NSAxMDEuNjEtODMuNDg1IDEwMy4zMy04My40ODUgMTA0LjY1My04NC4yNzkgMTA1LjQ0OC04NS4yMDUgMTA1LjQ0OC04My4zNTIgMTA0LjEyNC04MS41MDEgMTAxLjQ3OC04MS41MDFaTTEwMi42NjgtNzUuNDE0QzEwMC41NTItNzUuNDE0IDk5LjQ5NC03Ni42MDUgOTkuMzYxLTc3LjY2NCA5OS44OTEtNzcuMzk5IDEwMC42ODQtNzcuMTMzIDEwMS44NzQtNzcuMTMzIDEwMy45OTItNzcuMTMzIDEwNS43MTItNzguMzI1IDEwNi4yNDEtNzkuNTE1IDEwNi41MDUtNzcuMzk5IDEwNS4xODItNzUuNDE0IDEwMi42NjgtNzUuNDE0Wk0xMTkuMjA2IDEwLjcxN0MxMTcuMjIzIDExLjc3NSAxMTUuNTAyIDE0LjAyNCAxMTUuNTAyIDE2LjY3MSAxMTUuNTAyIDIwLjUwOCAxMTguODEgMjMuNDE4IDEyMi43NzkgMjMuNDE4IDEyNS44MjIgMjMuNDE4IDEyNy45MzkgMjEuOTYzIDEyOS4yNjIgMjAuMzc1IDEyNi43NDggMTkuMDUyIDEyNC43NjQgMTUuODc3IDEyNC43NjQgMTIuOTY2IDEyNC43NjQgOS4xMjkgMTI2Ljc0OCA2Ljc0OCAxMjguNjAxIDQuNzYzTDEyMy43MDUgMS4xOTFDMTIwLjkyNyAzLjcwNSAxMTkuMjA2IDcuMDEyIDExOS4yMDYgMTAuNzE3IiBmaWxsPSIjZmZmZmZmIi8+CjxwYXRoIHRyYW5zZm9ybT0ibWF0cml4KDEsMCwwLC0xLDIzOS4yODUsODEuODY1MDA5KSIgZD0iTTAgMFYtNi4yM0gtMTAuODE0Vi0xMC42OTNILS4xMlYtMTYuNzYzSC0xMC44MTRWLTI3LjMzNEgtMTguNjkyVjBIMCIgZmlsbD0iIzFkNWVhYyIvPgo8cGF0aCB0cmFuc2Zvcm09Im1hdHJpeCgxLDAsMCwtMSwyNTkuMzQzLDEwMy41MzIwMDkpIiBkPSJNMCAwSC04LjcyM0wtMTAuMjEtNS42NjhILTE4LjI5TC0xMC4xMyAyMS42NjZIMS40MDdMOS42MDgtNS42NjhIMS41MjhMMCAwWk0tMS40ODcgNS41ODctNC4xODEgMTUuNjc3SC00LjU0MkwtNy4yMzUgNS41ODdILTEuNDg3IiBmaWxsPSIjMWQ1ZWFjIi8+CjxwYXRoIHRyYW5zZm9ybT0ibWF0cml4KDEsMCwwLC0xLDI4OC45NjgsMTA5LjIwMDAwOCkiIGQ9Ik0wIDAtNy45MTkgMTMuMTQ1VjBILTE1Ljc5OVYyNy4zMzRILTcuOTE5VjE0Ljc1M0wtLjI4MSAyNy4zMzRIOS4zMjVMLjIwMiAxNC4xMDkgOS40NDcgMEgwIiBmaWxsPSIjMWQ1ZWFjIi8+CjxwYXRoIHRyYW5zZm9ybT0ibWF0cml4KDEsMCwwLC0xLDMwMi4wNzEsOTkuMTExMDEpIiBkPSJNMCAwVjE3LjI0Nkg3Ljg4Vi43MjVDNy44OC0yLjM3MSA5LjU2Ny0zLjczOCAxMS43NzgtMy43MzggMTMuOTg5LTMuNzM4IDE1LjY3OS0yLjM3MSAxNS42NzkgLjcyNVYxNy4yNDZIMjMuNTU3VjBDMjMuNTU3LTcuNjM4IDE4LjIwOS0xMC43MzIgMTEuNzc4LTEwLjczMiA1LjM0Ny0xMC43MzIgMC03LjYzOCAwIDAiIGZpbGw9IiMxZDVlYWMiLz4KPHBhdGggdHJhbnNmb3JtPSJtYXRyaXgoMSwwLDAsLTEsMzMzLjQyMyw4MS44NjUwMDkpIiBkPSJNMCAwSDcuODgxVi0yMC44NjNIMTcuNjQ4Vi0yNy4zMzRIMFYwIiBmaWxsPSIjMWQ1ZWFjIi8+CjxwYXRoIHRyYW5zZm9ybT0ibWF0cml4KDEsMCwwLC0xLDM1Ny40MjIsODguMjU3KSIgZD0iTTAgMEgtNi44MzVWNi4zOTJIMTQuNjcyVjBINy44NzhWLTIwLjk0M0gwVjAiIGZpbGw9IiMxZDVlYWMiLz4KPHBhdGggdHJhbnNmb3JtPSJtYXRyaXgoMSwwLDAsLTEsMzkwLjUwMywxMDMuNTMyMDA5KSIgZD0iTTAgMEgtOC43MjJMLTEwLjIwOS01LjY2OEgtMTguMjg5TC0xMC4xMyAyMS42NjZIMS40MDhMOS42MDgtNS42NjhIMS41MjhMMCAwWk0tMS40ODUgNS41ODctNC4xOCAxNS42NzdILTQuNTQyTC03LjIzMyA1LjU4N0gtMS40ODUiIGZpbGw9IiMxZDVlYWMiLz4KPHBhdGggdHJhbnNmb3JtPSJtYXRyaXgoMSwwLDAsLTEsMjE5LjYyNywxNDguNjc1KSIgZD0iTTAgMFY3LjE1NkMxLjc2OSA1LjkxIDUuNDI4IDQuMzQzIDkuMDQ1IDQuMzQzIDExLjY5OCA0LjM0MyAxMy4xNDYgNS4xMDYgMTMuMTQ2IDYuNDczIDEzLjE0NiA3LjU1OSAxMi4xNCA4LjA0MSAxMC42NTIgOC40MDIgOC44ODUgOC44NDUgNy43OTkgOS4wODUgNS43NDkgOS42MDggMi4wNSAxMC41MzMtLjMyMSAxMy4xODUtLjMyMSAxNy40MDctLjMyMSAyMi45NTQgNC43MDMgMjYuNTMyIDExLjQ5NyAyNi41MzIgMTQuNzEzIDI2LjUzMiAxNy42MDcgMjUuODg5IDE5LjM3NiAyNS4xMjRWMTguMzMxQzE4LjAwOSAxOS4wOTUgMTUuMjM1IDIwLjE0IDExLjkgMjAuMTQgOC44NDQgMjAuMTQgNy40NzggMTkuMzc2IDcuNDc4IDE4LjE3IDcuNDc4IDE3LjEyNiA4LjI4MiAxNi42MDIgMTAuMTMxIDE2LjIwMSAxMS40OTcgMTUuOTIgMTIuNTAyIDE1Ljc1OSAxNC4zMTIgMTUuMzE2IDE4Ljc3MyAxNC4yMyAyMS4wNjQgMTEuNjE4IDIxLjA2NCA3LjE1NiAyMS4wNjQgMi42MTQgMTYuOTI0LTIuMDkxIDkuNDQ3LTIuMDkxIDUuMzQ3LTIuMDkxIDIuMjExLTEuMjQ0IDAgMCIgZmlsbD0iIzFkNWVhYyIvPgo8cGF0aCB0cmFuc2Zvcm09Im1hdHJpeCgxLDAsMCwtMSwyNTAuMTc4LDEyOS4xNzgwMSkiIGQ9Ik0wIDBILTYuODMzVjYuMzkySDE0LjY3M1YwSDcuODc5Vi0yMC45NDNIMFYwIiBmaWxsPSIjMWQ1ZWFjIi8+CjxwYXRoIHRyYW5zZm9ybT0ibWF0cml4KDEsMCwwLC0xLDI2OS45OTUsMTIyLjc4NykiIGQ9Ik0wIDBIMTIuNTQzQzE4LjkzNSAwIDIyLjgzMy00LjEwMSAyMi44MzMtOS4wMDUgMjIuODMzLTEzLjY2OCAxOS40MTYtMTUuNzE4IDE3LjAwNS0xNi44MDRMMTYuOTY1LTE2Ljk2NEMxNy4zMjctMTcuMjA1IDE3Ljk2OS0xOC4wMDkgMTguNDkzLTE4Ljg5NEwyMy41MTYtMjcuMzM1SDE0LjYzM0w5Ljg5LTE3LjcyN0g3Ljg4Vi0yNy4zMzVIMFYwWk0xMS4wNTUtMTIuNjIyQzEzLjE4Ni0xMi42MjIgMTQuNDMyLTEwLjkzNCAxNC40MzItOS4yMDUgMTQuNDMyLTcuNDc3IDEzLjE4Ni01LjgyOCAxMS4wNTUtNS44MjhINy44OFYtMTIuNjIySDExLjA1NSIgZmlsbD0iIzFkNWVhYyIvPgo8cGF0aCB0cmFuc2Zvcm09Im1hdHJpeCgxLDAsMCwtMSwyOTcuNTcsMTM2LjQ1NSkiIGQ9Ik0wIDBDMCA5LjEyNiA1LjU4NyAxNC4zMTIgMTMuNzA3IDE0LjMxMiAyMS44NjkgMTQuMzEyIDI3LjMzNCA5LjEyNiAyNy4zMzQgMCAyNy4zMzQtOS4xMjUgMjEuODY5LTE0LjMxMiAxMy43MDctMTQuMzEyIDUuNTg3LTE0LjMxMiAwLTkuMTI1IDAgMFpNMTguODkzIDBDMTguODkzIDQuNTAzIDE3LjI0NSA3LjMxNSAxMy43MDcgNy4zMTUgMTAuMjExIDcuMzE1IDguNDQyIDQuNTAzIDguNDQyIDAgOC40NDItNC41MDEgMTAuMjExLTcuMzE1IDEzLjcwNy03LjMxNSAxNy4yNDUtNy4zMTUgMTguODkzLTQuNTAxIDE4Ljg5MyAwIiBmaWxsPSIjMWQ1ZWFjIi8+CjxwYXRoIHRyYW5zZm9ybT0ibWF0cml4KDEsMCwwLC0xLDMyNy43MTgsMTQ5Ljg0KSIgZD0iTTAgMFY2LjMxMUMuODAzIDUuOTQ5IDEuNjQ4IDUuNjI4IDIuOTM1IDUuNjI4IDUuNDI3IDUuNjI4IDcuMTEzIDcuMTE2IDcuMTEzIDkuMzY1VjI3LjA1NEgxNC45OTRWOS4wODRDMTQuOTk0IDMuMjE2IDExLjUzNS0uNzY1IDUuMzg2LS43NjUgMy4zNzYtLjc2NSAxLjE2NS0uNDAxIDAgMCIgZmlsbD0iIzFkNWVhYyIvPgo8cGF0aCB0cmFuc2Zvcm09Im1hdHJpeCgxLDAsMCwtMSwzNTAuNTQ5LDEyMi43ODcpIiBkPSJNMCAwSDkuNjg4TDE3Ljg4OC0xNi4zMjFIMTguMDA4VjBIMjUuODg4Vi0yNy4zMzVIMTYuMjc5TDcuOTk4LTEwLjkzNEg3Ljg3OFYtMjcuMzM1SDBWMCIgZmlsbD0iIzFkNWVhYyIvPgo8cGF0aCB0cmFuc2Zvcm09Im1hdHJpeCgxLDAsMCwtMSwzODcuNDA4LDExNC45NDgwMDkpIiBkPSJNMCAwSDkuMTY2TDMuNDk5LTYuMTlILTMuMTc1TDAgMFpNLTIuOTM0LTcuODM5SDQuOTQ1OVYtMzUuMTc0SC0yLjkzNFoiIGZpbGw9IiMxZDVlYWMiLz4KPHBhdGggdHJhbnNmb3JtPSJtYXRyaXgoMSwwLDAsLTEsMjE4Ljk4NCwxNzcuMzc1KSIgZD0iTTAgMEMwIDguNzI0IDYuODc0IDE0LjAyOSAxNC45NTUgMTQuMDI5IDE4LjE3IDE0LjAyOSAyMC4xOCAxMy40NjcgMjEuNzg4IDEyLjc0MlY1Ljk0OUMyMC4yNiA2LjcxMiAxOC41MzIgNy4yNzUgMTYuMDQgNy4yNzUgMTIuMzgyIDcuMjc1IDguNjAzIDQuOTQ0IDguNjAzIDAgOC42MDMtNC45NDMzIDEyLjc0NC03LjExNTIgMTUuNTk3LTcuMTE1MiAxOC40NTEtNy4xMTUyIDIwLjI2LTYuMzkxNiAyMS44MjgtNS41NDY4Vi0xMi40MjJDMjAuMTgtMTMuMjY3IDE3LjQ0Ny0xNC4xMDkgMTQuMTkxLTE0LjEwOSA2LjE1LTE0LjEwOSAwLTguNzIzNiAwIDBaTTQuNDYyIDIxLjUwN0gxMS4yOTVMMTQuMDI5IDE4LjUzMUgxNC4xOTFMMTYuOTI0IDIxLjUwN0gyMy43NThMMTguMjUgMTUuMzE2SDkuOTY5TDQuNDYyIDIxLjUwNyIgZmlsbD0iIzFkNWVhYyIvPgo8cGF0aCB0cmFuc2Zvcm09Im1hdHJpeCgxLDAsMCwtMSwyNDQuMDI3LDE2My43MDcpIiBkPSJNMCAwSDguODQ0TDEzLjUwNy0yMC40NjFIMTMuNjY3TDE4LjMzMSAwSDI3LjE3NUwxOC45NzQtMjcuMzM1SDguMjAxTDAgMCIgZmlsbD0iIzFkNWVhYyIvPgo8cGF0aCB0cmFuc2Zvcm09Im1hdHJpeCgxLDAsMCwtMSwyNzYuMDI0LDE4MC45NTQwMSkiIGQ9Ik0wIDBWMTcuMjQ2SDcuODc4Vi43MjVDNy44NzgtMi4zNzAxIDkuNTY3LTMuNzM2MyAxMS43NzgtMy43MzYzIDEzLjk5LTMuNzM2MyAxNS42NzctMi4zNzAxIDE1LjY3NyAuNzI1VjE3LjI0NkgyMy41NThWMEMyMy41NTgtNy42MzY3IDE4LjIxLTEwLjczMiAxMS43NzgtMTAuNzMyIDUuMzQ2LTEwLjczMiAwLTcuNjM2NyAwIDAiIGZpbGw9IiMxZDVlYWMiLz4KPHBhdGggdHJhbnNmb3JtPSJtYXRyaXgoMSwwLDAsLTEsMzExLjM1NywxNzAuMDk5KSIgZD0iTTAgMEgtNi44MzVWNi4zOTJIMTQuNjcyVjBINy44NzhWLTIwLjk0M0gwVjAiIGZpbGw9IiMxZDVlYWMiLz4KPHBhdGggdHJhbnNmb3JtPSJtYXRyaXgoMSwwLDAsLTEsMzM3LjA4MSwxNjMuNzA3KSIgZD0iTTAgMEg4Ljg0NEwxMy41MDktMjAuNDYxSDEzLjY2N0wxOC4zMzIgMEgyNy4xNzZMMTguOTc0LTI3LjMzNUg4LjIwMkwwIDAiIGZpbGw9IiMxZDVlYWMiLz4KPHBhdGggdHJhbnNmb3JtPSJtYXRyaXgoMSwwLDAsLTEsMzc5LjQ1MSwxNjMuNzA3KSIgZD0iTTAgMEgxMS44OTlDMTguMjg5IDAgMjIuMjY5LTQuMzgxIDIyLjI2OS05LjQwNiAyMi4yNjktMTQuNDMyIDE4LjI4OS0xOC40OSAxMS44OTktMTguNDlINy44NzhWLTI3LjMzNUgwVjBaTTEwLjk3NC0xMi42MjJDMTIuNzAxLTEyLjYyMiAxNC4yNzEtMTEuMjE2IDE0LjI3MS05LjI0NSAxNC4yNzEtNy4zMTUgMTIuNzAxLTUuODY4IDEwLjk3NC01Ljg2OEg3Ljg3OFYtMTIuNjIySDEwLjk3NCIgZmlsbD0iIzFkNWVhYyIvPgo8cGF0aCB0cmFuc2Zvcm09Im1hdHJpeCgxLDAsMCwtMSw0MDcuNTA2LDE2My43MDcpIiBkPSJNMCAwSDEyLjU0M0MxOC45MzUgMCAyMi44MzQtNC4xIDIyLjgzNC05LjAwNSAyMi44MzQtMTMuNjY3IDE5LjQxNi0xNS43MTcgMTcuMDA2LTE2LjgwNEwxNi45NjUtMTYuOTYzQzE3LjMyOC0xNy4yMDUgMTcuOTctMTguMDA5IDE4LjQ5My0xOC44OTNMMjMuNTE3LTI3LjMzNUgxNC42MzRMOS44OS0xNy43MjZINy44ODFWLTI3LjMzNUgwVjBaTTExLjA1Ni0xMi42MjJDMTMuMTg2LTEyLjYyMiAxNC40MzItMTAuOTM0IDE0LjQzMi05LjIwNCAxNC40MzItNy40NzcgMTMuMTg2LTUuODI4IDExLjA1Ni01LjgyOEg3Ljg4MVYtMTIuNjIySDExLjA1NiIgZmlsbD0iIzFkNWVhYyIvPgo8cGF0aCB0cmFuc2Zvcm09Im1hdHJpeCgxLDAsMCwtMSw0NTAuOTIxLDE4NS4zNzM1KSIgZD0iTTAgMEgtOC43MjRMLTEwLjIxMS01LjY2ODlILTE4LjI5MUwtMTAuMTMgMjEuNjY2SDEuNDA2TDkuNjA4LTUuNjY4OUgxLjUyOEwwIDBaTS0xLjQ4NyA1LjU4Ny00LjE4MiAxNS42NzdILTQuNTQyTC03LjIzNiA1LjU4N0gtMS40ODciIGZpbGw9IiMxZDVlYWMiLz4KPHBhdGggdHJhbnNmb3JtPSJtYXRyaXgoMSwwLDAsLTEsNDYyLjcsMTg1LjAxMjIpIiBkPSJNMCAwIDExLjQxNiAxNC45MTNILjI0VjIxLjMwNUgyMS4yNjVWMTUuNTU3TDkuNjQ3IC4zNjE0SDIxLjQ2NlYtNi4wMzAySDBWMCIgZmlsbD0iIzFkNWVhYyIvPgo8cGF0aCB0cmFuc2Zvcm09Im1hdHJpeCgxLDAsMCwtMSw0OTAuMTUzLDE2My43MDcpIiBkPSJNMCAwSDE4Ljg1NFYtNi4yM0g3Ljg4Vi0xMC42MTJIMTguNDkzVi0xNi42ODJINy44OFYtMjEuMTA0SDE4Ljg1NFYtMjcuMzM1SDBWMCIgZmlsbD0iIzFkNWVhYyIvPgo8L3N2Zz4K";
+const ROZCESTNIK = "../index.html";
+const KLIC       = "vyuka-rezim";                               // localStorage
+
+const start = () => {
+  const slajdy = [...document.querySelectorAll(".slajd")];
+  if (!slajdy.length) return;
+  slajdy.forEach((sl, i) => { if (!sl.id) sl.id = "s" + (i + 1); });
+
+  document.querySelectorAll("img[data-logo]").forEach(img => { img.src = LOGO; });
+
+  /* ---------- ovládací prvky ---------- */
+  const lista = document.createElement("div");
+  lista.id = "lista";
+  // data-zpet na <body>: chybí → rozcestník; prázdné → bez odkazu; jinak vlastní cíl
+  const zpetCil = document.body.dataset.zpet;            // (funkce zpet() je krok zpět)
+  const zpetText = document.body.dataset.zpetText || "rozcestník";
+  lista.innerHTML = (zpetCil === "" ? "" :
+    `<a href="${zpetCil || ROZCESTNIK}">← ${zpetText}</a>`) + `<span class="mezi"></span>`;
+  const prepinac = document.createElement("button");
+  prepinac.id = "prepinac";
+  lista.appendChild(prepinac);
+  document.body.appendChild(lista);
+
+  const listy = document.createElement("div");
+  listy.id = "listy";
+  const napoveda = document.createElement("div");
+  napoveda.id = "napoveda";
+  napoveda.textContent = "→ další · ← zpět";
+  const podpis = document.createElement("div");
+  podpis.id = "podpis";
+  podpis.innerHTML = `<img src="${LOGO}" alt="FS ČVUT">` +
+    `<span>Fakulta strojní ČVUT v Praze</span>`;
+  // tečky patří do jeviště (flex sloupec) — za ním by byly pod okrajem okna
+  document.getElementById("jeviste").appendChild(listy);
+  document.body.append(napoveda, podpis);
+
+  slajdy.forEach((_, i) => {
+    const t = document.createElement("div");
+    t.className = "tecka";
+    t.title = "slajd " + (i + 1);
+    t.onclick = ev => { ev.stopPropagation(); s = i; ukaz(); };
+    listy.appendChild(t);
+  });
+
+  /* ---------- stav ---------- */
+  let s = 0;                                    // index slajdu
+  const krok = slajdy.map(() => 0);             // odkrytý krok v každém slajdu
+  const maxKrok = slajdy.map(sl => Math.max(0,
+    ...[...sl.querySelectorAll("[data-k]")].map(e => +e.dataset.k),
+    ...[...sl.querySelectorAll("[data-skrt]")].map(e => +e.dataset.skrt)));
+
+  /* ---------- režim ---------- */
+  // Na úzké obrazovce slajdy nefungují (dva sloupce, nescrolluje se),
+  // takže se výchozí režim volí podle šířky. Volba uživatele má přednost.
+  const uzko = () => window.matchMedia("(max-width: 820px)").matches;
+  let rezim = localStorage.getItem(KLIC) || (uzko() ? "cteni" : "slajdy");
+
+  function nastavRezim(novy, ulozit) {
+    rezim = novy;
+    if (ulozit) { try { localStorage.setItem(KLIC, novy); } catch (e) {} }
+    document.body.classList.toggle("slajdy", rezim === "slajdy");
+    document.body.classList.toggle("cteni",  rezim === "cteni");
+    prepinac.textContent = rezim === "slajdy" ? "číst jako článek" : "režim slajdů";
+    if (rezim === "cteni") {
+      // ve čtení je vidět všechno naráz, včetně dokončeného krácení
+      slajdy.forEach(sl => {
+        sl.querySelectorAll("[data-k]").forEach(e => e.classList.add("viditelne"));
+        sl.querySelectorAll("[data-skrt]").forEach(e => e.classList.add("skrtnuto"));
+      });
+    }
+    ukaz();
+  }
+  prepinac.onclick = ev => {
+    ev.stopPropagation();
+    const cil = rezim === "slajdy" ? "cteni" : "slajdy";
+    nastavRezim(cil, true);
+    if (cil === "cteni") slajdy[s].scrollIntoView({ block: "start" });
+  };
+
+  /* ---------- vejít se na výšku ----------
+     Písmo roste s výškou okna, takže na projektoru 16:9 se hustý slajd
+     nemusí vejít. Takový slajd se zmenší (nejvýš na 70 %); skryté kroky
+     místo zabírají už teď, takže se velikost během krokování nemění.
+     Obsah je svisle na střed a přetéká nahoru i dolů; scrollHeight horní
+     přetečení nevidí, proto se měří skutečné okraje nadpisu a sloupců.  */
+  function preteka(sl) {
+    const r = sl.getBoundingClientRect(), cs = getComputedStyle(sl);
+    const horni = r.top + parseFloat(cs.paddingTop), dolni = r.bottom - parseFloat(cs.paddingBottom);
+    return [...sl.querySelectorAll("h1, .obsah > *")].some(e => {
+      const b = e.getBoundingClientRect();
+      return b.top < horni - 1 || b.bottom > dolni + 1;
+    });
+  }
+  function vejdiSe(sl) {
+    sl.style.fontSize = "";
+    for (let k = 0.95; preteka(sl) && k >= 0.7; k -= 0.05)
+      sl.style.fontSize = k.toFixed(2) + "em";
+  }
+  window.addEventListener("resize", () => { if (rezim === "slajdy") vejdiSe(slajdy[s]); });
+  // tisk (handout) má vlastní rozvržení, zmenšení z projektoru tam nepatří
+  window.addEventListener("beforeprint", () => slajdy.forEach(sl => { sl.style.fontSize = ""; }));
+  window.addEventListener("afterprint", () => ukaz());
+
+  /* ---------- vykreslení ---------- */
+  function ukaz() {
+    if (rezim === "slajdy") {
+      slajdy.forEach((sl, i) => {
+        sl.classList.toggle("on", i === s);
+        if (i === s) vejdiSe(sl);
+        sl.querySelectorAll("[data-k]")
+          .forEach(e => e.classList.toggle("viditelne", i === s && +e.dataset.k <= krok[i]));
+        sl.querySelectorAll("[data-skrt]")
+          .forEach(e => e.classList.toggle("skrtnuto", i === s && +e.dataset.skrt <= krok[i]));
+      });
+      [...listy.children].forEach((t, i) => t.classList.toggle("tady", i === s));
+      podpis.style.visibility = s === 0 ? "hidden" : "visible";
+    } else {
+      slajdy.forEach(sl => { sl.classList.remove("on"); sl.style.fontSize = ""; });
+      podpis.style.visibility = "visible";
+    }
+    zapisOdkaz();
+  }
+
+  /* ---------- odkaz na konkrétní místo ----------
+     replaceState (ne push) — jinak by každý krok zavalil historii   */
+  let tichoOdkaz = false;
+  function zapisOdkaz() {
+    if (tichoOdkaz) return;
+    const h = rezim === "slajdy" ? `#s${s + 1}-k${krok[s]}` : `#${slajdy[s].id}`;
+    if (location.hash !== h) history.replaceState(null, "", h);
+  }
+  function prectiOdkaz() {
+    const m = /^#s(\d+)(?:-k(\d+))?$/.exec(location.hash);
+    if (!m) return false;
+    const i = Math.min(slajdy.length - 1, Math.max(0, +m[1] - 1));
+    s = i;
+    if (m[2] !== undefined) krok[i] = Math.min(maxKrok[i], Math.max(0, +m[2]));
+    return true;
+  }
+  // Odkaz může dorazit i po načtení — vložením do adresního řádku, kliknutím
+  // na odkaz v rámci stránky, nebo tlačítkem zpět. (replaceState hashchange
+  // nespouští, takže se tohle nemůže zacyklit s zapisOdkaz.)
+  window.addEventListener("hashchange", () => {
+    const byl = s + "/" + krok[s];
+    if (prectiOdkaz() && byl !== s + "/" + krok[s]) ukaz();
+  });
+
+  /* ---------- navigace ---------- */
+  function dal() {
+    if (krok[s] < maxKrok[s]) krok[s]++;
+    else if (s < slajdy.length - 1) s++;
+    ukaz();
+  }
+  function zpet() {
+    if (krok[s] > 0) krok[s]--;
+    else if (s > 0) s--;
+    ukaz();
+  }
+
+  // ev.target nemusí být prvek (u klávesnice může přijít i document)
+  const uvnitr = (ev, kde) => !!(ev.target && ev.target.closest && ev.target.closest(kde));
+
+  document.addEventListener("keydown", ev => {
+    // v posuvníku/tlačítku patří šipky prvku, ne prezentaci
+    if (uvnitr(ev, "input, button, select, textarea, a")) return;
+    if (ev.key === "r") { nastavRezim(rezim === "slajdy" ? "cteni" : "slajdy", true); return; }
+    if (rezim !== "slajdy") return;
+    if (["ArrowRight", " ", "PageDown", "Enter"].includes(ev.key)) { ev.preventDefault(); dal(); }
+    if (["ArrowLeft", "PageUp", "Backspace"].includes(ev.key))     { ev.preventDefault(); zpet(); }
+    if (ev.key === "Home") { s = 0; ukaz(); }
+    if (ev.key === "End")  { s = slajdy.length - 1; ukaz(); }
+  });
+
+  document.addEventListener("click", ev => {
+    if (rezim !== "slajdy") return;
+    // netrefený klik při demu nesmí přepnout slajd
+    if (uvnitr(ev, "input, button, label, a, .tecka, .interaktivni")) return;
+    dal();
+  });
+
+  /* ---------- start ---------- */
+  tichoOdkaz = true;
+  prectiOdkaz();
+  tichoOdkaz = false;
+  nastavRezim(rezim, false);
+  if (rezim === "cteni" && location.hash) {
+    const cil = document.querySelector(location.hash);
+    if (cil) cil.scrollIntoView({ block: "start" });
+  }
+
+  /* ---------- anonymní počítadlo návštěv ---------- */
+  if (location.protocol.startsWith("http")) {
+    const tema = document.body.dataset.tema || "nezname";
+    const sid = Math.random().toString(36).slice(2, 10);   // id návštěvy, žádné osobní údaje
+    const ping = () => fetch(`/ping?stranka=${encodeURIComponent(tema)}&sid=${sid}`,
+                             { keepalive: true }).catch(() => {});
+    ping();
+    setInterval(() => { if (!document.hidden) ping(); }, 30000);
+  }
+};
+
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+else start();
+
+})();
+
+</script>
+</body>
+</html>

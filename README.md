@@ -46,3 +46,8 @@ Classification and assessment rules are available in Moodle.
 
 - Lecture: [Design Pattern 2](https://docs.google.com/presentation/d/1tdeaS_fMJf0uNqxZAp1GSDvEgQIP4b3ygXPNSfU-U1Y/edit?usp=sharing)
 - Lab: - [Binary tree](resources/labs/07_trees.ipynb)
+
+### Week 10
+
+- Lecture: [Architektura webových aplikací](resources/lectures/architektura.html)
+- Lab: -
